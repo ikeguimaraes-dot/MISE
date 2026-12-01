@@ -1,0 +1,120 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import React from 'react'
+import * as jsx from 'react/jsx-runtime'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { loadTs } from './helpers/load-ts.mjs'
+
+const id = n => `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`
+const business = loadTs('src/lib/business-registration.ts')
+const rules = loadTs('src/lib/shelf-life.ts')
+const expiry = loadTs('src/lib/label-expiry.ts', { '@/lib/shelf-life': rules })
+const tspl = loadTs('src/lib/etiqueta-tspl.ts', { '@/lib/label-expiry': expiry })
+const model = loadTs('src/lib/label-print-cart.ts', {
+  '@/lib/business-registration': business, '@/lib/label-expiry': expiry,
+  '@/lib/etiqueta-tspl': { ...tspl, tsplToBase64: text => Buffer.from(text).toString('base64') },
+})
+const label = (n, quantidade = 1) => ({ id: id(n), nome: `Produto ${n}`, quantidade, metodo: 'Temperatura ambiente', dataManipulacao: '2026-12-01T13:00:00Z', validade: '2026-12-31T13:00:00Z', respNome: 'Ana', marca: 'Marca', lote: `L${n}`, sif: '123' })
+
+test('carrinho reúne etiquetas diferentes e soma cópias do mesmo ID sem duplicar itens', () => {
+  let cart = model.addPrintCartItem([], label(1, 2))
+  cart = model.addPrintCartItem(cart, label(2, 3))
+  cart = model.addPrintCartItem(cart, label(1, 4))
+  assert.equal(cart.length, 2)
+  assert.equal(cart[0].quantidade, 6)
+  assert.equal(cart[1].quantidade, 3)
+  assert.equal(model.validatePrintCart(JSON.parse(JSON.stringify(cart))).length, 2)
+})
+
+test('limites rejeitam quantidades inválidas, IDs repetidos e lotes excessivos', () => {
+  for (const quantidade of [0, -1, 1.5, NaN, Infinity, '2', 501]) assert.throws(() => model.validatePrintCart([{ ...label(1), quantidade }]))
+  assert.throws(() => model.validatePrintCart([label(1), label(1)]))
+  assert.throws(() => model.validatePrintCart([{ ...label(1), id: 'bad' }]))
+  assert.throws(() => model.validatePrintCart(Array.from({ length: 51 }, (_, i) => label(i))))
+  assert.throws(() => model.validatePrintCart([label(1, 250), label(2, 251)]))
+  assert.equal(model.validatePrintCart([label(1, 250), label(2, 250)]).length, 2)
+})
+
+test('Bluetooth envia um único deep link com todos os produtos e suas quantidades na ordem', () => {
+  const url = model.batchBluetoothUrl([label(1, 2), label(2, 3)])
+  const command = Buffer.from(new URL(url).searchParams.get('data'), 'base64').toString()
+  assert.equal((command.match(/SIZE 60 mm, 60 mm/g) || []).length, 2)
+  assert.ok(command.includes('PRINT 2\r\nSIZE 60 mm'))
+  assert.ok(command.endsWith('PRINT 3\r\n'))
+  assert.ok(command.indexOf('Produto 1') < command.indexOf('Produto 2'))
+  assert.throws(() => model.batchBluetoothUrl(Array.from({ length: 50 }, (_, i) => ({ ...label(i), metodo: 'Conservação '.repeat(200), nome: 'Produto com nome longo '.repeat(20), marca: 'Marca '.repeat(30), lote: 'L'.repeat(60) }))), /grande/)
+})
+
+test('navegador gera uma página por cópia, mantém dados por etiqueta e escapa HTML', () => {
+  const html = model.batchPrintHtml([{ ...label(1, 2), nome: '<script>alert(1)</script>', marca: '<img src=x>' }, label(2, 3)])
+  assert.equal((html.match(/<section class="label">/g) || []).length, 5)
+  assert.ok(html.includes('break-after:page'))
+  assert.ok(html.includes('size:60mm 60mm'))
+  assert.ok(html.includes('&lt;script&gt;'))
+  assert.ok(!html.includes('<script>'))
+  assert.equal((html.match(/Produto 2/g) || []).length, 3)
+  assert.ok(html.includes('31/12/26'))
+  assert.ok(html.includes('Lote: L2'))
+})
+
+function harness({ role = 'cozinheiro', rows, failure = false } = {}) {
+  let calls = 0
+  const db = { schema() { return this }, from(table) { return { select() { return this }, in(key, ids) { return Promise.resolve({ data: table === 'labels' ? (rows ?? [{ ...label(1), status: 'ativa', metodo_conservacao: 'Refrigerado até 4°C', data_manipulacao: '2026-12-01T13:00:00Z', validade: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString(), responsavel_nome: 'Nome salvo' }]).filter(row => ids.includes(row.id)) : [], error: failure ? { message: 'db error' } : null }) } } } }
+  const api = loadTs('src/app/api/labels/print-batch/route.ts', {
+    '@/lib/session': { getMiseSession: async () => role ? { role } : null },
+    '@/lib/supabase/server': { createServiceClient: () => { calls++; return db } },
+    '@/lib/label-print-cart': model,
+    'next/server': { NextResponse: { json: (body, options) => ({ body, status: options.status, headers: options.headers }) } },
+  })
+  return { calls: () => calls, post: (items = [label(1)]) => api.POST({ json: async () => ({ items }) }) }
+}
+
+test('lote exige sessão e valida todo o pedido antes de consultar o banco', async () => {
+  const guest = harness({ role: null })
+  assert.equal((await guest.post()).status, 401)
+  assert.equal(guest.calls(), 0)
+  const app = harness()
+  for (const items of [[], [{ ...label(1), quantidade: 0 }], [label(1), label(1)]]) assert.equal((await app.post(items)).status, 400)
+  assert.equal(app.calls(), 0)
+})
+
+test('servidor ignora nome e datas enviados e usa os dados atuais sem criar novas etiquetas', async () => {
+  const result = await harness().post([{ ...label(1, 2), nome: 'Falso', validade: '2099-01-01' }])
+  assert.equal(result.status, 200)
+  assert.equal(result.body.labels[0].nome, 'Produto 1')
+  assert.equal(result.body.labels[0].respNome, 'Nome salvo')
+  assert.equal(result.body.labels[0].metodo, 'Refrigerado até 4°C')
+  assert.notEqual(result.body.labels[0].validade, '2099-01-01')
+  assert.equal(result.body.labels[0].quantidade, 2)
+  assert.equal(result.headers['Cache-Control'], 'no-store')
+})
+
+test('uma etiqueta apagada impede lote parcial e informa o ID bloqueado', async () => {
+  const result = await harness().post([label(1), label(2)])
+  assert.equal(result.status, 409)
+  assert.equal(result.body.blockedIds[0], id(2))
+  assert.equal(result.body.labels, undefined)
+  assert.equal((await harness({ failure: true }).post()).status, 500)
+})
+
+test('não admins mantêm janela de três horas e não imprimem etiquetas finalizadas ou vencidas', async () => {
+  const row = { ...label(1), status: 'ativa', metodo_conservacao: 'Temperatura ambiente', data_manipulacao: '2026-12-01T13:00:00Z', created_at: new Date().toISOString(), validade: new Date(Date.now() + 86400000).toISOString() }
+  for (const change of [{ created_at: new Date(Date.now() - 3 * 3600000).toISOString() }, { status: 'consumida' }, { status: 'descartada' }, { validade: new Date(Date.now() - 1).toISOString() }]) {
+    for (const role of ['gerente', 'cozinheiro']) assert.equal((await harness({ role, rows: [{ ...row, ...change }] }).post()).status, 409)
+    assert.equal((await harness({ role: 'admin', rows: [{ ...row, ...change }] }).post()).status, 200)
+  }
+})
+
+test('checkout mostra produtos de grupos diferentes, quantidades e os dois modos de impressão', async () => {
+  const icons = await import('lucide-react')
+  const { PrintCartCheckout } = loadTs('src/app/(dashboard)/etiquetas/carrinho/print-cart-checkout.tsx', {
+    react: React, 'react/jsx-runtime': jsx, 'lucide-react': icons,
+    'next/link': { default: props => React.createElement('a', props) },
+    '@/components/labels/print-cart': { usePrintCart: () => ({ items: [label(1, 2), label(2, 3)], ready: true, error: '' }) },
+    '@/lib/label-print-cart': model,
+  })
+  const html = renderToStaticMarkup(React.createElement(PrintCartCheckout))
+  assert.match(html, /Produto 1/); assert.match(html, /Produto 2/)
+  assert.match(html, /5 cópia/); assert.match(html, /value="2"/); assert.match(html, /value="3"/)
+  assert.match(html, /Imprimir tudo \(Bluetooth\)/); assert.match(html, /Imprimir pelo navegador/)
+})

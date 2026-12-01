@@ -11,6 +11,7 @@ export const FOOD_CATEGORIES = [
   { value: 'shari', label: 'Shari (arroz japonês) · 8 horas', hours: 8, maxTemperature: 4 },
   { value: 'feitos_empanados', label: 'Feitos / empanados · 24 horas', hours: 24, maxTemperature: 4 },
   { value: 'ovos', label: 'Ovos (prazo conforme fabricante)', hours: null, maxTemperature: null },
+  { value: 'bebidas', label: 'Bebidas (prazo definido pelo admin)', hours: null, maxTemperature: null },
   { value: 'proteina_animal_cozida', label: 'Carnes e aves cozidas', hours: 72, maxTemperature: 4 },
   { value: 'proteina_animal_crua', label: 'Carnes e aves cruas manipuladas', hours: 72, maxTemperature: 4 },
   { value: 'carne_preparada_crua', label: 'Carnes temperadas, moídas, empanadas, espetos e bife rolê crus', hours: 48, maxTemperature: 4 },
@@ -52,14 +53,18 @@ export type ShelfLifeRule = {
   reference: string
 }
 
+const AMBIENT_DRY_CATEGORIES = new Set(['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos'])
+
 export function getDefaultConservationMethod(category: string | null | undefined): string {
   if (category === 'congelados_30_dias' && MAZA_FROZEN_ENABLED) return 'Congelado -18°C'
-  if (category === 'shari') return 'Temperatura ambiente'
+  if (category === 'shari' || AMBIENT_DRY_CATEGORIES.has(category ?? '')) return 'Temperatura ambiente'
   const food = FOOD_CATEGORIES.find(item => item.value === category)
   return food?.maxTemperature != null ? `Refrigerado até ${food.maxTemperature}°C` : ''
 }
 
-export function requiresManufacturerShelfLife(category: string | null | undefined): boolean {
+export function requiresManufacturerShelfLife(category: string | null | undefined, method?: string): boolean {
+  if (category === 'bebidas') return false
+  if (AMBIENT_DRY_CATEGORIES.has(category ?? '') && method === 'Temperatura ambiente') return false
   return FOOD_CATEGORIES.some(item => item.value === category && item.hours === null)
 }
 
@@ -81,6 +86,18 @@ export function getShelfLifeRule(category: string | null | undefined, method: st
   }
   const food = FOOD_CATEGORIES.find(item => item.value === category)
   if (!food) throw new Error('Selecione a categoria sanitária do produto para calcular a validade.')
+  if (food.value === 'bebidas') {
+    if (!CONSERVATION_METHODS.some(item => item.value === normalized)) throw new Error('Selecione o método de conservação.')
+    const hours = customHours ?? manufacturerHours
+    if (typeof hours !== 'number' || !Number.isFinite(hours) || hours <= 0) throw new Error('Peça ao administrador para definir o prazo de validade da bebida em horas.')
+    return { prazo_horas: hours, source: 'custom', reference: 'Prazo de bebidas definido pela administração' }
+  }
+  if (AMBIENT_DRY_CATEGORIES.has(food.value) && normalized === 'Temperatura ambiente') {
+    // Padrão operacional solicitado pela administração; não é prazo da CVS.
+    const limits = [720, customHours, manufacturerHours].filter((hours): hours is number => typeof hours === 'number' && Number.isFinite(hours) && hours > 0)
+    const hours = Math.min(...limits)
+    return { prazo_horas: hours, source: hours < 720 ? 'custom' : 'operational', reference: 'Padrão operacional: farinhas, grãos, massas e temperos secos em temperatura ambiente · 30 dias' }
+  }
   if (food.value === 'congelados_30_dias') {
     if (!['Congelado -18°C', 'Congelado abaixo de -18°C'].includes(normalized)) throw new Error('Congelados (30 dias) exige conservação a -18 °C ou menos.')
     const reduced = typeof customHours === 'number' && Number.isFinite(customHours) && customHours > 0 && customHours < 720

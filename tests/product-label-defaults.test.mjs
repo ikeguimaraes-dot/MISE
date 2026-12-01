@@ -71,7 +71,8 @@ test('admin persiste padrão e lote; gerente mantém campos protegidos sem regra
 
 test('ambiente sem categoria funciona no cadastro; secos/ovos exigem prazo; lote e duração inválidos falham', () => {
   assert.equal(products.validateProduct({ ...standard, categoria: 'outro', categoria_anvisa: null }).metodo_conservacao, 'Temperatura ambiente')
-  for (const categoria_anvisa of ['ovos', 'farinhas_feculas']) assert.throws(() => products.validateProduct({ ...standard, categoria_anvisa, prazo_validade_horas: null }), /fabricante/)
+  for (const categoria_anvisa of ['ovos', 'oleos_gorduras']) assert.throws(() => products.validateProduct({ ...standard, categoria_anvisa, prazo_validade_horas: null }), /fabricante/)
+  for (const categoria_anvisa of ['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos']) assert.equal(products.validateProduct({ ...standard, categoria_anvisa, prazo_validade_horas: null }).prazo_validade_horas, null)
   for (const prazo_validade_horas of [0, -1, Infinity, true, 'texto']) assert.throws(() => products.validateProduct({ ...standard, prazo_validade_horas }))
   assert.throws(() => products.validateProduct({ ...standard, lote: 'x'.repeat(81) }))
 })
@@ -81,6 +82,26 @@ test('prazo do fabricante salvo prevalece sobre requisição e vencimento do for
   assert.equal((await app.server.resolveShelfLifeRule({ ingredientId: id, method: 'Congelado -18°C', manufacturerHours: 999 })).prazo_horas, 12)
   const tomorrow = new Date(Date.now() + 3600000).toISOString()
   assert.equal((await app.post({ validade_fornecedor: tomorrow })).body.validade, tomorrow)
+})
+
+test('bebidas aceitam prazo livre do admin; gerente e funcionário não podem alterá-lo', async () => {
+  const product = { ...standard, nome: 'Bebida', categoria: 'bebida_nao_alcoolica', categoria_anvisa: 'bebidas', prazo_validade_horas: 100000 }
+  assert.equal(rules.requiresManufacturerShelfLife('bebidas'), false)
+  assert.equal(rules.getShelfLifeRule('bebidas', product.metodo_conservacao, product.prazo_validade_horas).source, 'custom')
+  assert.throws(() => rules.getShelfLifeRule('bebidas', product.metodo_conservacao), /administrador/)
+  const admin = harness({ role: 'admin', product })
+  assert.equal((await admin.save(product)).status, 200)
+  assert.equal(admin.saved().prazo_validade_horas, 100000)
+  assert.equal((await admin.post({ prazo_horas: 120000 })).status, 200)
+  assert.equal(new Date(admin.saved().validade) - new Date(admin.saved().data_manipulacao), 120000 * 3600000)
+  for (const role of ['gerente', 'cozinheiro']) {
+    const app = harness({ role, product })
+    assert.equal((await app.save({ ...product, prazo_validade_horas: 120000 })).status, 403)
+    for (const input of [{ prazo_horas: 1 }, { prazo_horas: 120000 }, { prazo_fabricante_horas: 120000 }, { validade_manual: '2099-01-01T00:00' }]) assert.equal((await app.post(input)).status, 403)
+    assert.equal(app.saved(), undefined)
+    assert.equal((await app.post({})).status, 200)
+    assert.equal(new Date(app.saved().validade) - new Date(app.saved().data_manipulacao), 100000 * 3600000)
+  }
 })
 
 test('impressão com nome longo, marca, SIF e lote cabe em 60mm; formulário restringe padrão a admin', () => {
@@ -102,6 +123,7 @@ test('emissão do funcionário mostra conservação bloqueada e manipulação au
     react: React, 'react/jsx-runtime': jsx, 'lucide-react': icons,
     '@/lib/label-expiry': expiry, '@/lib/shelf-life': rules,
     '@/lib/etiqueta-tspl': {}, '@/components/ui/date-picker': { DatePicker: () => null },
+    '@/components/labels/print-cart': { usePrintCart: () => null, AddLabelToCart: () => null },
   })
   const html = renderToStaticMarkup(React.createElement(LabelForm, { isAdmin: false, ingredients: [{ ...standard, id }], initialProductId: id, menuItems: [], responsaveis: [], units: [] }))
   assert.match(html, /<select disabled="" id="label-conservation-method"/)

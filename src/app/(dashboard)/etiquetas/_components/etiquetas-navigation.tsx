@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Building2, MapPin, ArrowLeft, ArrowRight, FolderTree, Package, Plus, Settings2, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { Building2, MapPin, ArrowLeft, ArrowRight, FolderTree, Package, Plus, Settings2, ShoppingCart, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { workspaceHref } from '@/components/layout/navigation'
 
 type Card = { title: string; description: string; href: string; icon: LucideIcon }
@@ -25,6 +25,7 @@ export function EtiquetasHome({ preview = false }: { preview?: boolean }) {
     <EtiquetasCards preview={preview} cards={[
       { title: 'Nova Etiqueta', description: 'Digite o produto e preencha os dados para emitir uma etiqueta.', href: '/etiquetas/nova', icon: Plus },
       { title: 'Grupos', description: 'Escolha um grupo e encontre os produtos para etiquetar.', href: '/etiquetas/grupos', icon: FolderTree },
+      { title: 'Carrinho de impressão', description: 'Reúna etiquetas de vários grupos e imprima tudo junto.', href: '/etiquetas/carrinho', icon: ShoppingCart },
       { title: 'Cadastro', description: 'Acesse os cadastros da operação.', href: '/etiquetas/cadastros', icon: Settings2 },
     ]} />
   </div>

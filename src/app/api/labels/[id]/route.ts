@@ -4,6 +4,18 @@ import { getMiseSession } from '@/lib/session'
 import { requestedLabelExpiry } from '@/lib/label-expiry'
 import { isUuid } from '@/lib/business-registration'
 
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const actor = await getMiseSession()
+  if (!actor) return NextResponse.json({ error: 'Sua sessão expirou. Entre novamente.' }, { status: 401 })
+  if (actor.role !== 'admin') return NextResponse.json({ error: 'Somente administradores podem apagar etiquetas.' }, { status: 403 })
+  const { id } = await params
+  if (!isUuid(id)) return NextResponse.json({ error: 'Etiqueta inválida.' }, { status: 400 })
+  const result = await createServiceClient().schema('mise').from('labels').delete().eq('id', id).select('id').maybeSingle()
+  if (result.error) return NextResponse.json({ error: 'Não foi possível apagar a etiqueta. Tente novamente.' }, { status: 500 })
+  if (!result.data) return NextResponse.json({ error: 'Etiqueta não encontrada.' }, { status: 404 })
+  return NextResponse.json({ id: result.data.id, deleted: true })
+}
+
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getMiseSession()
   if (!actor) return NextResponse.json({ error: 'Sua sessão expirou. Entre novamente.' }, { status: 401 })

@@ -122,10 +122,11 @@ test('POST recalcula validade no servidor e não persiste prazo manipulado nem c
 
 
 test('ingredientes secos exigem prazo do fabricante e não herdam prazos de perecíveis', () => {
-  for (const category of rules.FOOD_CATEGORIES.filter(item => item.hours === null)) {
+  for (const category of rules.FOOD_CATEGORIES.filter(item => item.hours === null && item.value !== 'bebidas')) {
     assert.equal(rules.requiresManufacturerShelfLife(category.value), true)
-    assert.equal(rules.getDefaultConservationMethod(category.value), '')
+    assert.equal(rules.getDefaultConservationMethod(category.value), ['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos'].includes(category.value) ? 'Temperatura ambiente' : '')
     for (const method of ['Temperatura ambiente', 'Refrigerado até 4°C', 'Congelado -18°C']) {
+      if (['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos'].includes(category.value) && method === 'Temperatura ambiente') continue
       for (const hours of [null, undefined, 0, -1, NaN, Infinity, '168']) {
         assert.throws(() => rules.getShelfLifeRule(category.value, method, null, hours), /prazo após abertura/)
       }
@@ -139,6 +140,20 @@ test('ingredientes secos exigem prazo do fabricante e não herdam prazos de pere
   }
   assert.equal(rules.requiresManufacturerShelfLife('vegetal_cru'), false)
   assert.throws(() => rules.getShelfLifeRule('vegetal_cru', 'Temperatura ambiente', null, 168), /não possui prazo genérico/)
+})
+
+for (const category of ['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos']) test(`${category} em ambiente recebem 30 dias sem prazo obrigatório e respeitam limites menores`, () => {
+  const method = 'Temperatura ambiente'
+  assert.equal(rules.requiresManufacturerShelfLife(category, method), false)
+  assert.equal(rules.requiresManufacturerShelfLife(category, 'Refrigerado até 4°C'), true)
+  const rule = rules.getShelfLifeRule(category, method)
+  assert.equal(rule.prazo_horas, 720)
+  assert.equal(rule.source, 'operational')
+  assert.equal(rules.getShelfLifeRule(category, method, 48).prazo_horas, 48)
+  assert.equal(rules.getShelfLifeRule(category, method, null, 168).prazo_horas, 168)
+  assert.equal(rules.getShelfLifeRule(category, method, 2160, 2160).prazo_horas, 720)
+  assert.equal(rules.expiryToLocalInput(rules.calculateExpiry('2026-11-25T14:13', rule.prazo_horas)), '2026-12-25T14:13')
+  assert.equal(rules.calculateExpiry('2026-11-25T14:13', rule.prazo_horas, '2026-12-01'), '2026-12-02T02:59:59.999Z')
 })
 
 test('API recalcula farinha de amêndoa e remove prazo auxiliar antes de persistir', async () => {
@@ -157,8 +172,8 @@ test('API recalcula farinha de amêndoa e remove prazo auxiliar antes de persist
   assert.equal(inserted.validade, '2026-11-15T02:59:59.999Z')
   assert.equal('prazo_fabricante_horas' in inserted, false)
   inserted = null
-  assert.equal((await api.POST({ json: async () => ({ ...payload, prazo_fabricante_horas: null }) })).status, 422)
-  assert.equal(inserted, null)
+  assert.equal((await api.POST({ json: async () => ({ ...payload, prazo_fabricante_horas: null, validade_fornecedor: null }) })).status, 200)
+  assert.equal(inserted.validade, '2026-12-13T13:00:00.000Z')
 })
 
 

@@ -24,7 +24,7 @@ export function validateProduct(input: unknown) {
   if (metodo && !CONSERVATION_METHODS.some(item => item.value === metodo)) throw new Error('Selecione um método de conservação válido.')
   const rawHours = body.prazo_validade_horas
   const prazo = rawHours == null || rawHours === '' ? null : Number(rawHours)
-  if (prazo !== null && (!['number', 'string'].includes(typeof rawHours) || !Number.isFinite(prazo) || prazo <= 0 || prazo > 87600)) throw new Error('Informe um prazo positivo de até 87600 horas.')
+  if (prazo !== null && (!['number', 'string'].includes(typeof rawHours) || !Number.isFinite(prazo) || prazo <= 0 || (text('categoria_anvisa') !== 'bebidas' && prazo > 87600))) throw new Error(text('categoria_anvisa') === 'bebidas' ? 'Informe um prazo de validade positivo em horas.' : 'Informe um prazo positivo de até 87600 horas.')
   const sanitaryCategory = text('categoria_anvisa') || null
   if (sanitaryCategory && !FOOD_CATEGORIES.some(value => value.value === sanitaryCategory)) throw new Error('Selecione uma categoria sanitária válida.')
   if (metodo) getShelfLifeRule(sanitaryCategory, metodo, prazo, prazo)

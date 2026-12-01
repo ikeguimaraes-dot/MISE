@@ -1,8 +1,12 @@
+import { AdminDeleteButton } from '@/components/admin-delete-button'
+import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 
 export default async function GruposPage() {
+  const session = await getMiseSession()
+  const isAdmin = session?.role === 'admin'
   const supabase = createServiceClient()
   const { data: groups } = await supabase
     .from('groups')
@@ -41,10 +45,13 @@ export default async function GruposPage() {
                   )}
                 </div>
               </div>
+              <div className="flex items-center gap-3">
+              {isAdmin && <AdminDeleteButton kind="group" id={g.id} name={g.name} />}
               <Link href={`/cadastros/grupos/${g.id}`}
                 className="text-xs text-ink-subtle hover:text-ink transition-colors">
                 Editar
               </Link>
+              </div>
             </div>
           ))}
         </div>

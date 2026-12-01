@@ -1,3 +1,5 @@
+import { AdminDeleteButton } from '@/components/admin-delete-button'
+import { AddLabelToCart } from '@/components/labels/print-cart'
 import { createServiceClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import { getMiseSession } from '@/lib/session'
@@ -196,6 +198,8 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
                     {l.peso_kg != null ? `${(l.peso_kg * 1000).toLocaleString('pt-BR')} g` : '—'}
                   </td>
                   <td className="px-5 py-3 space-y-2">
+                    {(isAdmin || (l.status === 'ativa' && new Date(l.validade).getTime() > Date.now() && podeReimprimir(l.created_at))) && <AddLabelToCart id={l.id} nome={l.nome} />}
+                    {isAdmin && <AdminDeleteButton kind="label" id={l.id} name={l.nome} />}
                     {isAdmin && ['ativa', 'vencida'].includes(l.status) && <LabelExpiryEditor id={l.id} manipulation={l.data_manipulacao} expiry={l.validade} />}
                     {(isAdmin || podeReimprimir(l.created_at)) && (
                       <BotaoReimprimir

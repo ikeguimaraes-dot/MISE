@@ -12,7 +12,7 @@ const CATEGORIAS = PRODUCT_CATEGORIES
 
 const CATEGORIA_ANVISA = FOOD_CATEGORIES
 const CATEGORY_LABELS: Record<string, string> = { congelados_30_dias: 'Congelados (30 dias)', molhos: 'Molhos', ovos: 'Ovos', shari: 'Shari (arroz japonês)', feitos_empanados: 'Feitos / empanados' }
-const SANITARY_CATEGORIES: Record<string, string> = { congelados_30_dias: 'congelados_30_dias', molhos: 'molho_caldo', ovos: 'ovos', shari: 'shari', feitos_empanados: 'feitos_empanados' }
+const SANITARY_CATEGORIES: Record<string, string> = { congelados_30_dias: 'congelados_30_dias', molhos: 'molho_caldo', ovos: 'ovos', shari: 'shari', feitos_empanados: 'feitos_empanados', bebida_alcoolica: 'bebidas', bebida_nao_alcoolica: 'bebidas' }
 
 type Initial = {
   id: string
@@ -172,8 +172,9 @@ export function ProdutoForm({
             <option value="">Pendente de padronização</option>
             {CONSERVATION_METHODS.map(item => <option key={item.value} value={item.value}>{item.value}</option>)}
           </select>
-          <label htmlFor="product-duration" className="mt-3 block text-xs font-medium text-ink-muted">Prazo de validade em horas{requiresManufacturerShelfLife(categoriaAnvisa) ? ' (conforme fabricante)' : ''}</label>
-          <input id="product-duration" disabled={!isAdmin} type="number" min="0.01" max="87600" step="any" value={prazo} onChange={e => setPrazo(e.target.value)} placeholder={prazoSugerido ? String(prazoSugerido) : 'Informe o prazo'} className="w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink" />
+          <label htmlFor="product-duration" className="mt-3 block text-xs font-medium text-ink-muted">Prazo de validade em horas{requiresManufacturerShelfLife(categoriaAnvisa, metodo) ? ' (conforme fabricante)' : ''}</label>
+          <input id="product-duration" disabled={!isAdmin} type="number" min="0.01" max={categoriaAnvisa === 'bebidas' ? undefined : 87600} step="any" value={prazo} onChange={e => setPrazo(e.target.value)} placeholder={prazoSugerido ? String(prazoSugerido) : 'Informe o prazo'} className="w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink" />
+          {categoriaAnvisa === 'bebidas' && <p className="mt-2 text-xs text-ink-muted">Prazo livre, definido exclusivamente pelo administrador.</p>}
           {prazoSugerido && <p className="mt-2 text-xs text-fresh-bright">Prazo aplicado: {prazoSugerido}h a partir da emissão. Os limites da categoria e do fornecedor são respeitados.</p>}
         </div>
 

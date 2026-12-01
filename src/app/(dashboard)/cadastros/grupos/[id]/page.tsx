@@ -1,9 +1,13 @@
+import { AdminDeleteButton } from '@/components/admin-delete-button'
+import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
 import { GrupoForm } from '../_components/grupo-form'
 import { notFound } from 'next/navigation'
 
 export default async function EditarGrupoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const session = await getMiseSession()
+  const isAdmin = session?.role === 'admin'
   const supabase = createServiceClient()
 
   const [{ data: group }, { data: groups }] = await Promise.all([
@@ -19,6 +23,7 @@ export default async function EditarGrupoPage({ params }: { params: Promise<{ id
         <h1 className="text-xl font-bold text-ink">Editar Grupo</h1>
         <p className="text-sm text-ink-muted">{group.name}</p>
       </div>
+      {isAdmin && <AdminDeleteButton kind="group" id={group.id} name={group.name} redirectTo="/cadastros/grupos" />}
       <GrupoForm groups={groups ?? []} initial={group} />
     </div>
   )

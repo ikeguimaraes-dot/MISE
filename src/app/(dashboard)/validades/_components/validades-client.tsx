@@ -1,5 +1,7 @@
 'use client'
 
+import { AdminDeleteButton } from '@/components/admin-delete-button'
+import { AddLabelToCart } from '@/components/labels/print-cart'
 import { BotaoReimprimir } from '../../etiquetas/_components/botao-reimprimir'
 import { LabelExpiryEditor } from '@/components/labels/label-expiry-editor'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -107,6 +109,8 @@ export function ValidadesClient({ initialData, isAdmin = false }: { initialData:
           <div className="text-right"><p className="text-xs text-ink-muted">Validade: {formatDate(label.validade)}</p><span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs ${label.status === 'consumida' ? 'bg-fresh/10 text-fresh-bright' : label.status === 'descartada' || expired ? 'bg-alert/10 text-alert-bright' : 'bg-info/10 text-info'}`}>{terminal ? label.status === 'consumida' ? 'Usado no preparo' : 'Perda' : expired ? 'Vencida' : 'Ativa'}</span></div>
           {isAdmin && !terminal && <BotaoReimprimir id={label.id} nome={label.nome} metodo={label.metodo_conservacao} dataManipulacao={label.data_manipulacao} validade={label.validade} respNome={label.employee_name ?? ''} marca={label.marca} lote={label.lote} sif={label.sif} selo={label.selo} />}
           {isAdmin && !terminal && <LabelExpiryEditor key={`${label.id}-${label.validade}`} id={label.id} manipulation={label.data_manipulacao} expiry={label.validade} onSaved={() => reload(filters)} />}
+          {isAdmin && <AddLabelToCart id={label.id} nome={label.nome} />}
+          {isAdmin && <AdminDeleteButton kind="label" id={label.id} name={label.nome} disabled={disabled} onDeleted={() => reload(filters)} />}
           {!terminal && <div className="flex flex-wrap gap-2">
             <button type="button" disabled={disabled} onClick={() => void handleAction(label.id, 'consumida')} className="min-h-10 rounded-lg border border-info px-3 py-2 text-xs text-info hover:bg-info-soft disabled:opacity-50">{pendingId === label.id ? 'Salvando…' : 'Usado no preparo'}</button>
             <button type="button" disabled={disabled} onClick={() => void handleAction(label.id, 'descartada')} className="min-h-10 rounded-lg border border-alert px-3 py-2 text-xs text-alert-bright hover:bg-alert-soft disabled:opacity-50">Descartar (perda)</button>

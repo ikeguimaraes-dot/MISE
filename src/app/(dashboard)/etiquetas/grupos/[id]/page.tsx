@@ -1,3 +1,5 @@
+import { AdminDeleteButton } from '@/components/admin-delete-button'
+import { getMiseSession } from '@/lib/session'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowRight, FolderTree, Tag } from 'lucide-react'
@@ -6,6 +8,8 @@ import { EtiquetasBack, EtiquetasCards } from '../../_components/etiquetas-navig
 
 export default async function ProdutosDoGrupoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const session = await getMiseSession()
+  const isAdmin = session?.role === 'admin'
   const supabase = createServiceClient()
   const [groupResult, productsResult, childrenResult] = await Promise.all([
     supabase.from('groups').select('id, name').eq('id', id).maybeSingle(),
@@ -20,6 +24,7 @@ export default async function ProdutosDoGrupoPage({ params }: { params: Promise<
   return <div className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
     <EtiquetasBack href="/etiquetas/grupos">Voltar para Grupos</EtiquetasBack>
     <div><p className="section-eyebrow mb-2">PRODUTOS DO GRUPO</p><h1 className="text-2xl font-bold text-ink">{groupResult.data.name}</h1><p className="mt-2 text-sm text-ink-muted">Selecione um produto para abrir uma nova etiqueta.</p></div>
+    {isAdmin && <AdminDeleteButton kind="group" id={id} name={groupResult.data.name} redirectTo="/etiquetas/grupos" />}
     {children.length > 0 && <section aria-label="Subgrupos" className="space-y-3">
       <h2 className="text-sm font-semibold text-ink">Subgrupos</h2>
       <EtiquetasCards cards={children.map(group => ({ title: group.name, description: 'Ver produtos deste subgrupo.', href: `/etiquetas/grupos/${group.id}`, icon: FolderTree }))} />

@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Printer, AlertTriangle, CheckCircle, Bluetooth, Minus, Plus, Trash2 } from 'lucide-react'
 import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
 import { DatePicker } from '@/components/ui/date-picker'
+import { AddLabelToCart, usePrintCart } from '@/components/labels/print-cart'
 import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, requiresManufacturerShelfLife, usesAmbientFallback, expiryToLocalInput, type ShelfLifeRule } from '@/lib/shelf-life'
 
 type Ingredient = { id: string; nome: string; categoria_anvisa: string | null; sif?: string | null; marca?: string | null; lote?: string | null; metodo_conservacao?: string | null; prazo_validade_horas?: number | null }
@@ -72,6 +73,9 @@ export function LabelForm({
   responsaveis: Responsavel[]
   units: Unit[]
 }) {
+  const cart = usePrintCart()
+  const submitBusy = useRef(false)
+  const [cartNotice, setCartNotice] = useState('')
   const initialProduct = ingredients.find(product => product.id === initialProductId)
   const [search, setSearch] = useState(initialProduct?.nome ?? '')
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -79,7 +83,6 @@ export function LabelForm({
   const [tipo, setTipo] = useState<'ingrediente' | 'preparacao' | 'porcao'>('ingrediente')
   const [categoria, setCategoria] = useState(initialProduct?.categoria_anvisa ?? '')
   const [categoriaFromCadastro, setCategoriaFromCadastro] = useState(Boolean(initialProduct?.categoria_anvisa))
-  const exigePrazoFabricante = requiresManufacturerShelfLife(categoria) && !selectedProduct?.prazo_validade_horas
   const faltaPadronizacao = !isAdmin && !selectedProduct?.metodo_conservacao
   const [prazoHoras, setPrazoHoras] = useState('')
   const [validadeManual, setValidadeManual] = useState('')
@@ -92,6 +95,7 @@ export function LabelForm({
   const [selo, setSelo] = useState<'Nenhum' | 'SIF' | 'SISP' | 'SIM'>(initialProduct?.sif ? 'SIF' : 'Nenhum')
   const [validadeFornecedor, setValidadeFornecedor] = useState('')
   const [metodo, setMetodo] = useState(() => initialProduct?.metodo_conservacao || getDefaultConservationMethod(initialProduct?.categoria_anvisa))
+  const exigePrazoFabricante = (categoria === 'bebidas' || requiresManufacturerShelfLife(categoria, metodo)) && !selectedProduct?.prazo_validade_horas
   const [dataManual, setDataManual] = useState(false)
   const [dataManipulacao, setDataManipulacao] = useState(nowLocalISO)
   const [ruleResult, setRuleResult] = useState<{ key: string; rule?: ShelfLifeRule; error?: string } | null>(null)
@@ -210,66 +214,76 @@ export function LabelForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (submitBusy.current) return
+    const addToCart = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-action') === 'cart'
+    if (addToCart && !cart?.ready) return
     if (!selectedProduct || !selectedUnit || !dataManipulacao || !validade || !shelfRule || validityError || loadingRule) return
     if (conflictLabel && conflictResolution === 'none') {
       setShowConflictModal(true)
       return
     }
 
+    submitBusy.current = true
     setSaving(true)
     setError('')
+    setCartNotice('')
 
-    const validadeEfetiva = requestedLabelExpiry({ manipulation: dataManipulacao, baseHours: shelfRule.prazo_horas, hours: prazoHoras === '' ? null : Number(prazoHoras), manualExpiry: validadeManual, admin: isAdmin, supplierExpiry: validadeFornecedor })
+    try {
 
-    if (conflictLabel && conflictResolution === 'overwrite') {
-      await fetch(`/api/labels/${conflictLabel.id}`, {
-        method: 'PATCH',
+      const validadeEfetiva = requestedLabelExpiry({ manipulation: dataManipulacao, baseHours: shelfRule.prazo_horas, hours: prazoHoras === '' ? null : Number(prazoHoras), manualExpiry: validadeManual, admin: isAdmin, supplierExpiry: validadeFornecedor })
+
+      if (conflictLabel && conflictResolution === 'overwrite') {
+        const discard = await fetch(`/api/labels/${conflictLabel.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'descartada' }),
+        })
+        if (!discard.ok) throw new Error('Não foi possível descartar a etiqueta anterior. Tente novamente.')
+      }
+
+      const payload = {
+        categoria_anvisa: categoria,
+        prazo_horas: isAdmin && prazoHoras !== '' ? Number(prazoHoras) : null,
+        validade_manual: isAdmin && validadeManual ? saoPauloIso(validadeManual) : null,
+        prazo_fabricante_horas: isAdmin && exigePrazoFabricante ? Number(prazoHoras) : null,
+        unit_id: selectedUnit,
+        responsavel_id: selectedResponsavel || null,
+        responsavel_nome: selectedResponsavelNome || null,
+        ingredient_id: selectedProduct.tipo === 'ingrediente' ? selectedProduct.id : null,
+        menu_item_id: selectedProduct.tipo === 'preparacao' ? selectedProduct.id : null,
+        tipo,
+        nome: selectedProduct.nome,
+        peso_kg: pesoKg ? Number(pesoKg) : null,
+        setor: setor || null,
+        lote: lote || null,
+        selo: selo !== 'Nenhum' ? selo : null,
+        validade_fornecedor: validadeFornecedor || null,
+        metodo_conservacao: metodo || null,
+        data_manipulacao: isAdmin && dataManual ? saoPauloIso(dataManipulacao) : null,
+        validade: new Date(validadeEfetiva).toISOString(),
+        print_point_id: printPointId || null,
+        status: 'ativa',
+      }
+
+      const res = await fetch('/api/labels', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'descartada' }),
+        body: JSON.stringify(payload),
       })
-    }
 
-    const payload = {
-      categoria_anvisa: categoria,
-      prazo_horas: isAdmin && prazoHoras !== '' ? Number(prazoHoras) : null,
-      validade_manual: isAdmin && validadeManual ? saoPauloIso(validadeManual) : null,
-      prazo_fabricante_horas: isAdmin && exigePrazoFabricante ? Number(prazoHoras) : null,
-      unit_id: selectedUnit,
-      responsavel_id: selectedResponsavel || null,
-      responsavel_nome: selectedResponsavelNome || null,
-      ingredient_id: selectedProduct.tipo === 'ingrediente' ? selectedProduct.id : null,
-      menu_item_id: selectedProduct.tipo === 'preparacao' ? selectedProduct.id : null,
-      tipo,
-      nome: selectedProduct.nome,
-      peso_kg: pesoKg ? Number(pesoKg) : null,
-      setor: setor || null,
-      lote: lote || null,
-      selo: selo !== 'Nenhum' ? selo : null,
-      validade_fornecedor: validadeFornecedor || null,
-      metodo_conservacao: metodo || null,
-      data_manipulacao: isAdmin && dataManual ? saoPauloIso(dataManipulacao) : null,
-      validade: new Date(validadeEfetiva).toISOString(),
-      print_point_id: printPointId || null,
-      status: 'ativa',
-    }
+      if (!res.ok) {
+        const data = await res.json()
+        setError(data.error || 'Erro ao salvar etiqueta.')
+        setSaving(false)
+        return
+      }
 
-    const res = await fetch('/api/labels', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-
-    if (!res.ok) {
-      const data = await res.json()
-      setError(data.error || 'Erro ao salvar etiqueta.')
-      setSaving(false)
-      return
-    }
-
-    const { id, validade: savedExpiry, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, data_manipulacao: savedManipulation, metodo_conservacao: savedMethod } = await res.json()
-    const unitObj = units.find(u => u.id === selectedUnit)
-    setSavedLabel({ id, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, unit: unitObj, validade: savedExpiry, dataManipulacao: savedManipulation, metodo: savedMethod, respNome: selectedResponsavelNome.split(' ')[0] })
-    setSaving(false)
+      const { id, validade: savedExpiry, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, data_manipulacao: savedManipulation, metodo_conservacao: savedMethod } = await res.json()
+      const unitObj = units.find(u => u.id === selectedUnit)
+      setSavedLabel({ id, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, unit: unitObj, validade: savedExpiry, dataManipulacao: savedManipulation, metodo: savedMethod, respNome: selectedResponsavelNome.split(' ')[0] })
+      if (addToCart && cart?.add({ id, nome: savedNome, quantidade: 1 })) setCartNotice('Etiqueta salva e adicionada ao carrinho. Você já pode escolher um produto de outro grupo.')
+    } catch (error) { setError(error instanceof Error ? error.message : 'Falha ao salvar a etiqueta. Confira a lista antes de tentar novamente.') }
+    finally { submitBusy.current = false; setSaving(false) }
   }
 
   function handlePrint() {
@@ -477,7 +491,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
           {isAdmin && <div>
             <label htmlFor="label-duration-hours" className="block text-xs font-medium text-ink-muted mb-1">Prazo de validade (horas)</label>
             <input id="label-duration-hours" type="number" min="0.01" step="any" value={prazoHoras} placeholder={shelfRule ? String(shelfRule.prazo_horas) : 'Ex.: 8'} onChange={e => { setPrazoHoras(e.target.value); setValidadeManual('') }} className="w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink" />
-            <p className="mt-1 text-xs text-ink-muted">{exigePrazoFabricante && 'Informe o prazo após abertura indicado pelo fabricante. '}Contado a partir da data e hora de manipulação. Vazio: usa o prazo sugerido.{!isAdmin && ' Somente admin pode ampliar o prazo.'}</p>
+            <p className="mt-1 text-xs text-ink-muted">{exigePrazoFabricante && (categoria === 'bebidas' ? 'Prazo livre, definido exclusivamente pelo administrador. ' : 'Informe o prazo após abertura indicado pelo fabricante. ')}Contado a partir da data e hora de manipulação. Vazio: usa o prazo sugerido.{!isAdmin && ' Somente admin pode ampliar o prazo.'}</p>
           </div>}
           {isAdmin && <div>
             <label htmlFor="label-manual-expiry" className="block text-xs font-medium text-ink-muted mb-1">Ajustar vencimento (admin · horário de São Paulo)</label>
@@ -574,6 +588,9 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
         >
           {saving ? 'Salvando...' : 'Gerar Etiqueta'}
         </button>
+        {cart && <button type="submit" data-action="cart" disabled={!cart.ready || saving || faltaPadronizacao || !selectedProduct || !selectedUnit || (!categoria && !podeCalcularSemCategoria) || !metodo || loadingRule || !validade || Boolean(validityError)} className="ml-2 rounded-lg border border-ember px-4 py-2.5 text-sm font-semibold text-ember hover:bg-ember-soft disabled:opacity-40">Gerar e adicionar ao carrinho</button>}
+        {cartNotice && <div role="status" className="rounded-lg border border-fresh/30 bg-fresh-soft p-3 text-sm text-fresh-bright">{cartNotice}<div className="mt-2 flex flex-wrap gap-4"><a href="/etiquetas/grupos" className="underline">Escolher em outro grupo</a><a href="/etiquetas/carrinho" className="underline">Ver carrinho</a></div></div>}
+        {cart?.error && <p role="alert" className="text-sm text-alert-bright">{cart.error}</p>}
       </form>
 
       {/* Conflito Modal */}
@@ -635,6 +652,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
             <div style={{ fontSize: '7pt' }}>#{savedLabel.id.slice(0, 6).toUpperCase()}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <AddLabelToCart id={savedLabel.id} nome={savedLabel.nome} quantidade={quantidade} />
             <button onClick={handlePrint}
               className="flex items-center gap-2 rounded-lg border border-edge-strong px-4 py-2 text-sm text-ink-muted hover:text-ink transition-colors">
               <Printer className="h-4 w-4" />
