@@ -3,6 +3,7 @@ import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
 import { resolveShelfLifeRule } from '@/lib/shelf-life-server'
 import { calculateExpiry } from '@/lib/shelf-life'
+import { requestedLabelExpiry, saoPauloIso } from '@/lib/label-expiry'
 import { recoverGroupLabels, validateGroupLabelRequest, type GeneratedGroupRow } from '@/lib/group-labels'
 
 const FIELDS = 'id,ingredient_id,unit_id,employee_id,responsavel_id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,status'
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
   let input
   try { input = validateGroupLabelRequest(await request.json()) }
   catch (error) { return json({ error: error instanceof Error ? error.message : 'Seleção inválida.' }, 400) }
+  if (actor.role !== 'admin' && input.items.some(item => item.data_manipulacao || item.validade_manual)) return json({ error: 'Somente administradores podem alterar as datas das etiquetas.' }, 403)
   const db = createServiceClient()
   const ids = input.items.map(item => item.id)
   // IDs estáveis por tentativa permitem retomar após perda da resposta, sem duplicar etiquetas.
@@ -44,7 +46,11 @@ export async function POST(request: Request) {
         if (!product) throw new Error('Produto inativo ou que não pertence mais a este grupo.')
         if (!product.metodo_conservacao) throw new Error('Padronize a conservação e a validade no cadastro antes de gerar em grupo.')
         const rule = await resolveShelfLifeRule({ ingredientId: product.id, method: product.metodo_conservacao, productSettings: product })
-        rows.push({ id: item.id, ingredient_id: product.id, unit_id: input.unit_id, employee_id: actor.employeeId, responsavel_id: person.id, responsavel_nome: person.nome, nome: product.nome, marca: product.marca || null, lote: product.lote || null, sif: product.sif || null, selo: product.sif ? 'SIF' : null, metodo_conservacao: product.metodo_conservacao, data_manipulacao: manipulation, validade: calculateExpiry(manipulation, rule.prazo_horas), status: 'ativa' })
+        const itemManipulation = item.data_manipulacao ? saoPauloIso(item.data_manipulacao) : manipulation
+        const expiry = requestedLabelExpiry({ manipulation: itemManipulation, baseHours: rule.prazo_horas, manualExpiry: item.validade_manual, admin: actor.role === 'admin' })
+        if (new Date(expiry).getTime() <= Date.now()) throw new Error('A validade informada já venceu. Escolha uma data futura.')
+        const audit = item.data_manipulacao || item.validade_manual ? { validade_original: calculateExpiry(manipulation, rule.prazo_horas), validade_alterada_por: actor.employeeId, validade_alterada_em: manipulation } : {}
+        rows.push({ id: item.id, ingredient_id: product.id, unit_id: input.unit_id, employee_id: actor.employeeId, responsavel_id: person.id, responsavel_nome: person.nome, nome: product.nome, marca: product.marca || null, lote: product.lote || null, sif: product.sif || null, selo: product.sif ? 'SIF' : null, metodo_conservacao: product.metodo_conservacao, data_manipulacao: itemManipulation, validade: expiry, status: 'ativa', ...audit })
       } catch (error) { problems.push({ ingredient_id: item.ingredient_id, error: error instanceof Error ? error.message : 'Não foi possível calcular a validade.' }) }
     }))
   }

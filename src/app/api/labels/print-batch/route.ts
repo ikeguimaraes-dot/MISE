@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
+import { labelExpiryFormat } from '@/lib/label-expiry'
 import { validatePrintCart, type PrintableLabel } from '@/lib/label-print-cart'
 
 export async function POST(request: Request) {
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   if (employees.error) return json({ error: 'Não foi possível consultar os responsáveis.' }, 500)
   const labels: PrintableLabel[] = items.map(item => {
     const row = rows!.find(label => label.id === item.id)!
-    return { id: row.id, nome: row.nome, marca: row.marca, lote: row.lote, sif: row.sif, selo: row.selo, metodo: row.metodo_conservacao, dataManipulacao: row.data_manipulacao, validade: row.validade, respNome: row.responsavel_nome || employees.data?.find(employee => employee.id === row.employee_id)?.nome || '', quantidade: item.quantidade }
+    return { id: row.id, nome: row.nome, marca: row.marca, lote: row.lote, sif: row.sif, selo: row.selo, metodo: row.metodo_conservacao, dataManipulacao: row.data_manipulacao, validade: row.validade, respNome: row.responsavel_nome || employees.data?.find(employee => employee.id === row.employee_id)?.nome || '', quantidade: item.quantidade, expiryFormat: labelExpiryFormat(row.data_manipulacao, row.validade, actor.role === 'admin') }
   })
   return json({ labels })
 }

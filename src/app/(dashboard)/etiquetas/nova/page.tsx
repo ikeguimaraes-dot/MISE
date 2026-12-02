@@ -117,6 +117,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
           <p className="text-sm font-semibold text-ink">Histórico de Etiquetas</p>
           {ultimaEtiqueta && (isAdmin || podeReimprimir(ultimaEtiqueta.created_at)) && (
             <BotaoReimprimir
+              isAdmin={isAdmin}
               id={ultimaEtiqueta.id}
               nome={ultimaEtiqueta.nome}
               metodo={ultimaEtiqueta.metodo_conservacao}
@@ -203,6 +204,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
                     {isAdmin && ['ativa', 'vencida'].includes(l.status) && <LabelExpiryEditor id={l.id} manipulation={l.data_manipulacao} expiry={l.validade} />}
                     {(isAdmin || podeReimprimir(l.created_at)) && (
                       <BotaoReimprimir
+                        isAdmin={isAdmin}
                         id={l.id}
                         nome={l.nome}
                         metodo={l.metodo_conservacao}

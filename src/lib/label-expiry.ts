@@ -1,5 +1,20 @@
 import { calculateExpiry } from '@/lib/shelf-life'
 
+export type LabelExpiryFormat = 'date' | 'datetime'
+
+// O limite usa o prazo completo entre manipulação e vencimento, não o tempo restante.
+export function labelExpiryFormat(manipulation: string | Date, expiry: string | Date, admin = false): LabelExpiryFormat {
+  const hours = (new Date(expiry).getTime() - new Date(manipulation).getTime()) / 3_600_000
+  return admin && Number.isFinite(hours) && hours >= 24 ? 'date' : 'datetime'
+}
+
+export function formatLabelExpiry(expiry: string | Date, format: LabelExpiryFormat = 'datetime'): string {
+  return new Date(expiry).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit',
+    ...(format === 'datetime' ? { hour: '2-digit', minute: '2-digit' } as const : {}),
+  })
+}
+
 export function saoPauloIso(value: string): string {
   const iso = /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}-03:00`
   const date = new Date(iso)

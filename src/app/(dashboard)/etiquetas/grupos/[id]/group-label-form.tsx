@@ -3,14 +3,14 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { Printer, Tag } from 'lucide-react'
-import { getShelfLifeRule } from '@/lib/shelf-life'
+import { calculateExpiry, expiryToLocalInput, getShelfLifeRule } from '@/lib/shelf-life'
 import { batchBluetoothUrl, batchPrintHtml, MAX_CART_COPIES, MAX_CART_ITEMS, type PrintableLabel } from '@/lib/label-print-cart'
 import { validateGroupLabelRequest, type GroupLabelRequest } from '@/lib/group-labels'
 
-type Product = { id: string; nome: string; categoria_anvisa: string | null; metodo_conservacao: string | null; prazo_validade_horas: number | null }
+type Product = { id: string; nome: string; categoria_anvisa: string | null; metodo_conservacao: string | null; prazo_validade_horas: number | null; prazo_horas_calculado?: number; erro_validade?: string }
 type Responsible = { id: string; nome: string; unit_ids: string[] }
 
-export function GroupLabelForm({ groupId, employeeId, products, units, responsaveis }: { groupId: string; employeeId: string; products: Product[]; units: { id: string; name: string }[]; responsaveis: Responsible[] }) {
+export function GroupLabelForm({ groupId, employeeId, products, units, responsaveis, isAdmin = false }: { groupId: string; employeeId: string; products: Product[]; units: { id: string; name: string }[]; responsaveis: Responsible[]; isAdmin?: boolean }) {
   const [selected, setSelected] = useState<Record<string, string>>({})
   const [unit, setUnit] = useState('')
   const [responsible, setResponsible] = useState('')
@@ -22,6 +22,9 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [problems, setProblems] = useState<Record<string, string>>({})
+  const [referenceTime, setReferenceTime] = useState('')
+  const [manipulations, setManipulations] = useState<Record<string, string>>({})
+  const [expiries, setExpiries] = useState<Record<string, string>>({})
   const attempt = useRef<GroupLabelRequest | null>(null)
   const sending = useRef(false)
   const storageKey = `mise:group-labels:v1:${employeeId}:${groupId}`
@@ -31,6 +34,7 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
   const unitResponsibles = responsaveis.filter(person => person.unit_ids.includes(unit))
   const configuration = Object.fromEntries(products.map(product => {
     try {
+      if (product.erro_validade) throw new Error(product.erro_validade)
       if (!product.metodo_conservacao) throw new Error('Conservação pendente')
       getShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao, product.prazo_validade_horas, product.prazo_validade_horas)
       return [product.id, '']
@@ -38,6 +42,7 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
   }))
 
   useEffect(() => {
+    setReferenceTime(new Date().toISOString())
     try {
       const saved = sessionStorage.getItem(storageKey)
       if (saved) {
@@ -48,14 +53,34 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
         setSelected(Object.fromEntries(request.items.map(item => [item.ingredient_id, String(item.quantidade)])))
         setUnit(request.unit_id); setResponsible(request.responsavel_id)
         setLocked(true); setGenerated(parsed.generated === true)
+        if (typeof parsed.referenceTime === 'string' && Number.isFinite(new Date(parsed.referenceTime).getTime())) setReferenceTime(parsed.referenceTime)
+        if (isAdmin) {
+          setManipulations(Object.fromEntries(request.items.filter(item => item.data_manipulacao).map(item => [item.ingredient_id, item.data_manipulacao!])))
+          setExpiries(Object.fromEntries(request.items.filter(item => item.validade_manual).map(item => [item.ingredient_id, item.validade_manual!])))
+          if (parsed.generated && parsed.dates) {
+            const dates = request.items.flatMap(item => {
+              const date = parsed.dates[item.ingredient_id]
+              return date && typeof date.manipulation === 'string' && typeof date.expiry === 'string' && Number.isFinite(new Date(date.manipulation).getTime()) && Number.isFinite(new Date(date.expiry).getTime()) ? [{ ingredient_id: item.ingredient_id, ...date }] : []
+            })
+            setManipulations(Object.fromEntries(dates.map(date => [date.ingredient_id, expiryToLocalInput(date.manipulation)])))
+            setExpiries(Object.fromEntries(dates.map(date => [date.ingredient_id, expiryToLocalInput(date.expiry)])))
+          }
+        }
         setNotice('Seleção recuperada. Você pode continuar a impressão ou iniciar outra seleção.')
       }
     } catch { setError('Não foi possível recuperar a seleção anterior. Confira as etiquetas já salvas antes de gerar novamente.') }
     setReady(true)
-  }, [storageKey, groupId])
+  }, [storageKey, groupId, isAdmin])
 
-  function remember(request: GroupLabelRequest, completed: boolean) {
-    try { sessionStorage.setItem(storageKey, JSON.stringify({ request, generated: completed })) }
+  useEffect(() => {
+    if (!ready || locked) return
+    const timer = setInterval(() => setReferenceTime(new Date().toISOString()), 30000)
+    return () => clearInterval(timer)
+  }, [ready, locked])
+
+  function remember(request: GroupLabelRequest, completed: boolean, labels?: PrintableLabel[]) {
+    const dates = labels ? Object.fromEntries(request.items.map(item => { const label = labels.find(label => label.id === item.id)!; return [item.ingredient_id, { manipulation: label.dataManipulacao, expiry: label.validade }] })) : undefined
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ request, generated: completed, referenceTime, dates })) }
     catch { setNotice('Mantenha esta página aberta até concluir a impressão; o navegador não permitiu guardar a seleção.') }
   }
 
@@ -63,6 +88,7 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
     if (locked && !window.confirm('Iniciar outra seleção? Etiquetas já geradas serão mantidas no sistema.')) return
     try { sessionStorage.removeItem(storageKey) } catch { setError('Não foi possível limpar a seleção salva. Tente novamente.'); return }
     attempt.current = null; setLocked(false); setGenerated(false); setSelected({}); setError(''); setNotice(''); setProblems({})
+    setManipulations({}); setExpiries({}); setReferenceTime(new Date().toISOString())
   }
 
   async function generate(event: React.FormEvent) {
@@ -70,7 +96,7 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
     if (sending.current || !ready || !count || invalid || total > MAX_CART_COPIES) return
     let request: GroupLabelRequest
     try {
-      request = attempt.current ?? validateGroupLabelRequest({ group_id: groupId, unit_id: unit, responsavel_id: responsible, items: Object.entries(selected).map(([ingredient_id, quantity]) => ({ id: crypto.randomUUID(), ingredient_id, quantidade: Number(quantity) })) })
+      request = attempt.current ?? validateGroupLabelRequest({ group_id: groupId, unit_id: unit, responsavel_id: responsible, items: Object.entries(selected).map(([ingredient_id, quantity]) => ({ id: crypto.randomUUID(), ingredient_id, quantidade: Number(quantity), ...(isAdmin && manipulations[ingredient_id] ? { data_manipulacao: manipulations[ingredient_id] } : {}), ...(isAdmin && expiries[ingredient_id] ? { validade_manual: expiries[ingredient_id] } : {}) })) })
     } catch (error) { setError(error instanceof Error ? error.message : 'Confira a seleção.'); return }
     const printWindow = mode === 'browser' ? window.open('', '_blank') : null
     if (mode === 'browser' && !printWindow) { setError('Permita a abertura da janela de impressão neste navegador.'); return }
@@ -88,7 +114,11 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
       }
       const labels: PrintableLabel[] = result.labels
       if (!Array.isArray(labels) || labels.length !== request.items.length || request.items.some(item => !labels.some(label => label.id === item.id && label.quantidade === item.quantidade))) throw new Error('Não foi possível confirmar o lote inteiro. Tente novamente com esta seleção.')
-      setGenerated(true); remember(request, true)
+      setGenerated(true); remember(request, true, labels)
+      if (isAdmin) {
+        setManipulations(Object.fromEntries(request.items.map(item => [item.ingredient_id, expiryToLocalInput(labels.find(label => label.id === item.id)!.dataManipulacao)])))
+        setExpiries(Object.fromEntries(request.items.map(item => [item.ingredient_id, expiryToLocalInput(labels.find(label => label.id === item.id)!.validade)])))
+      }
       if (mode === 'bluetooth') {
         window.location.href = batchBluetoothUrl(labels)
         setNotice('Grupo gerado e enviado para abrir no MISE Print. Confira a saída na impressora. Repetir a impressão usa as mesmas etiquetas, sem gerar outras.')
@@ -111,10 +141,21 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
     <ul className="divide-y divide-edge overflow-hidden rounded-xl border border-edge bg-surface">{products.map(product => {
       const checked = product.id in selected
       const problem = problems[product.id] || configuration[product.id]
+      const manipulation = manipulations[product.id] ?? (referenceTime ? expiryToLocalInput(referenceTime) : '')
+      let predictedExpiry = ''
+      try {
+        const hours = product.prazo_horas_calculado ?? getShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao || '', product.prazo_validade_horas, product.prazo_validade_horas).prazo_horas
+        if (manipulation) predictedExpiry = expiryToLocalInput(calculateExpiry(manipulation, hours))
+      } catch { /* Produtos sem padrão são indicados acima. */ }
       return <li key={product.id} className={`flex flex-wrap items-center gap-4 p-4 sm:p-5 ${checked ? 'bg-ember-soft/40' : ''}`}>
         <input id={`select-${product.id}`} aria-label={`Selecionar ${product.nome}`} type="checkbox" checked={checked} disabled={!ready || locked || busy || Boolean(configuration[product.id])} onChange={event => { setSelected(current => { const next = { ...current }; if (event.target.checked) next[product.id] = '1'; else delete next[product.id]; return next }); setError('') }} className="size-5 shrink-0 accent-ember" />
         <div className="min-w-0 flex-1 basis-36"><label htmlFor={`select-${product.id}`} className="cursor-pointer font-medium text-ink">{product.nome}</label><p className="mt-1 text-xs text-ink-muted">{product.metodo_conservacao || 'Conservação pendente'}</p>{problem && <p className="mt-2 text-xs text-warn-bright">{problem}</p>}<Link href={`/etiquetas/nova?ingredient=${encodeURIComponent(product.id)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-ink-subtle underline"><Tag size={12} />Emitir individualmente</Link></div>
         <label className="text-xs text-ink-muted">Etiquetas<input aria-label={`Quantidade de etiquetas de ${product.nome}`} type="number" min={1} max={500} step={1} value={selected[product.id] ?? '1'} disabled={!checked || locked || busy} onChange={event => setSelected(current => ({ ...current, [product.id]: event.target.value }))} className="ml-3 w-20 rounded-lg border border-edge-strong bg-surface-raised px-3 py-2.5 text-sm text-ink disabled:opacity-40" /></label>
+        {isAdmin && <div className="grid w-full gap-3 border-t border-edge pt-4 sm:grid-cols-2">
+          <label className="text-xs text-ink-muted">Manipulação (admin)<input aria-label={`Data de manipulação de ${product.nome}`} type="datetime-local" value={manipulation} disabled={!checked || locked || busy} onChange={event => { setManipulations(current => ({ ...current, [product.id]: event.target.value })); setExpiries(current => { const next = { ...current }; delete next[product.id]; return next }) }} className="mt-2 block w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink disabled:opacity-40" /></label>
+          <label className="text-xs text-ink-muted">Validade prevista / ajuste (admin)<input aria-label={`Data de validade de ${product.nome}`} type="datetime-local" value={expiries[product.id] ?? predictedExpiry} disabled={!checked || locked || busy} onChange={event => setExpiries(current => ({ ...current, [product.id]: event.target.value }))} className="mt-2 block w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink disabled:opacity-40" /></label>
+          <p className="text-xs text-ink-subtle sm:col-span-2">Horário de São Paulo. Na impressão do admin, validade menor que 24h mostra data e hora; a partir de 24h, somente a data.</p>
+        </div>}
       </li>
     })}</ul>
     {!products.length && <p className="text-sm text-ink-muted">Nenhum produto ativo neste grupo. Escolha um subgrupo acima para consultar outros produtos.</p>}

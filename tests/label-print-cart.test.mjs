@@ -63,7 +63,7 @@ function harness({ role = 'cozinheiro', rows, failure = false } = {}) {
   const api = loadTs('src/app/api/labels/print-batch/route.ts', {
     '@/lib/session': { getMiseSession: async () => role ? { role } : null },
     '@/lib/supabase/server': { createServiceClient: () => { calls++; return db } },
-    '@/lib/label-print-cart': model,
+    '@/lib/label-print-cart': model, '@/lib/label-expiry': expiry,
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options.status, headers: options.headers }) } },
   })
   return { calls: () => calls, post: (items = [label(1)]) => api.POST({ json: async () => ({ items }) }) }

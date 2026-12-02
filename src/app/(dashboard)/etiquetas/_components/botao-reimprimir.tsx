@@ -2,6 +2,7 @@
 
 import { Bluetooth } from 'lucide-react'
 import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
+import { labelExpiryFormat } from '@/lib/label-expiry'
 
 export function BotaoReimprimir({
   id,
@@ -15,6 +16,7 @@ export function BotaoReimprimir({
   validade,
   respNome,
   label = 'Reimprimir',
+  isAdmin = false,
 }: {
   id: string
   marca?: string | null
@@ -27,6 +29,7 @@ export function BotaoReimprimir({
   validade: string
   respNome: string
   label?: string
+  isAdmin?: boolean
 }) {
   function handleReprint() {
     const tspl = buildTSPL({
@@ -41,6 +44,7 @@ export function BotaoReimprimir({
       respNome,
       id,
       quantidade: 1,
+      expiryFormat: labelExpiryFormat(dataManipulacao, validade, isAdmin),
     })
     const b64 = tsplToBase64(tspl)
     const url = `miseprint://print?data=${encodeURIComponent(b64)}`

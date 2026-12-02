@@ -1,6 +1,6 @@
 'use client'
 
-import { requestedLabelExpiry, saoPauloIso, inspectionText, escapeLabelHtml } from '@/lib/label-expiry'
+import { requestedLabelExpiry, saoPauloIso, inspectionText, escapeLabelHtml, labelExpiryFormat, formatLabelExpiry } from '@/lib/label-expiry'
 import { useState, useEffect, useRef } from 'react'
 import { Printer, AlertTriangle, CheckCircle, Bluetooth, Minus, Plus, Trash2 } from 'lucide-react'
 import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
@@ -314,7 +314,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
   ${inspectionText(savedLabel.sif, savedLabel.selo) ? `<div class="metodo">${escapeLabelHtml(inspectionText(savedLabel.sif, savedLabel.selo))}</div>` : ''}
   <div class="dates">
     <div class="row"><span class="lbl">MANIPULAÇÃO:</span><span>${fmtDate(savedLabel.dataManipulacao)}</span></div>
-    <div class="row"><span class="lbl">VALIDADE:</span><span class="validade-valor">${fmtDate(savedLabel.validade)}</span></div>
+    <div class="row"><span class="lbl">VALIDADE:</span><span class="validade-valor">${formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin))}</span></div>
   </div>
   <div class="resp"><b>RESP.:</b> ${escapeLabelHtml(respNome)}</div>
   <div class="id">#${savedLabel.id.slice(0, 6).toUpperCase()}</div>
@@ -344,6 +344,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
       respNome,
       id: savedLabel.id,
       quantidade,
+      expiryFormat: labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin),
     })
     const b64 = tsplToBase64(tspl)
     const url = `miseprint://print?data=${encodeURIComponent(b64)}`
@@ -643,7 +644,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '9.5pt', lineHeight: 1.4 }}>
                 <span style={{ fontWeight: 'bold' }}>VALIDADE:</span>
-                <span style={{ fontSize: '10pt', fontWeight: 'bold' }}>{new Date(savedLabel.validade).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                <span style={{ fontSize: '10pt', fontWeight: 'bold' }}>{formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin))}</span>
               </div>
             </div>
             <div style={{ fontSize: '9pt' }}>
