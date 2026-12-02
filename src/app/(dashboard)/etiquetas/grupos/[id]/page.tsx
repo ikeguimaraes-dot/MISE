@@ -6,9 +6,12 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { EtiquetasBack, EtiquetasCards } from '../../_components/etiquetas-navigation'
 import { GroupLabelForm } from './group-label-form'
 import { getShelfLifeRule } from '@/lib/shelf-life'
+import { groupFolderHref, parseGroupFolder } from '@/lib/group-folders'
 
-export default async function ProdutosDoGrupoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProdutosDoGrupoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ unidade?: string }> }) {
   const { id } = await params
+  const folder = parseGroupFolder((await searchParams).unidade)
+  const backHref = folder ? groupFolderHref('/etiquetas/grupos', folder) : '/etiquetas/grupos'
   const session = await getMiseSession()
   if (!session) redirect('/login')
   const isAdmin = session?.role === 'admin'
@@ -38,12 +41,12 @@ export default async function ProdutosDoGrupoPage({ params }: { params: Promise<
   const children = childrenResult.data ?? []
 
   return <div className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
-    <EtiquetasBack href="/etiquetas/grupos">Voltar para Grupos</EtiquetasBack>
+    <EtiquetasBack href={backHref}>Voltar para Grupos</EtiquetasBack>
     <div><p className="section-eyebrow mb-2">PRODUTOS DO GRUPO</p><h1 className="text-2xl font-bold text-ink">{groupResult.data.name}</h1><p className="mt-2 text-sm text-ink-muted">Marque os produtos, informe a quantidade de cada etiqueta e use Gerar grupo para imprimir tudo junto.</p></div>
-    {isAdmin && <AdminDeleteButton kind="group" id={id} name={groupResult.data.name} redirectTo="/etiquetas/grupos" />}
+    {isAdmin && <AdminDeleteButton kind="group" id={id} name={groupResult.data.name} redirectTo={backHref} />}
     {children.length > 0 && <section aria-label="Subgrupos" className="space-y-3">
       <h2 className="text-sm font-semibold text-ink">Subgrupos</h2>
-      <EtiquetasCards cards={children.map(group => ({ title: group.name, description: 'Ver produtos deste subgrupo.', href: `/etiquetas/grupos/${group.id}`, icon: FolderTree }))} />
+      <EtiquetasCards cards={children.map(group => ({ title: group.name, description: 'Ver produtos deste subgrupo.', href: folder ? groupFolderHref(`/etiquetas/grupos/${group.id}`, folder) : `/etiquetas/grupos/${group.id}`, icon: FolderTree }))} />
     </section>}
     <GroupLabelForm key={id} groupId={id} employeeId={session.employeeId} isAdmin={isAdmin} products={groupProducts} units={unitsResult.data ?? []} responsaveis={(responsiblesResult.data ?? []).map(person => ({ id: person.id, nome: person.nome, unit_ids: (person.responsavel_unidades ?? []).map((link: { unit_id: string }) => link.unit_id) }))} />
   </div>
