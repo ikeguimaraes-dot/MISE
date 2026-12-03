@@ -57,9 +57,9 @@ test('navegador gera uma página por cópia, mantém dados por etiqueta e escapa
   assert.ok(html.includes('Lote: L2'))
 })
 
-function harness({ role = 'cozinheiro', rows, failure = false } = {}) {
+function harness({ role = 'cozinheiro', rows, products = [], failure = false } = {}) {
   let calls = 0
-  const db = { schema() { return this }, from(table) { return { select() { return this }, in(key, ids) { return Promise.resolve({ data: table === 'labels' ? (rows ?? [{ ...label(1), status: 'ativa', metodo_conservacao: 'Refrigerado até 4°C', data_manipulacao: '2026-12-01T13:00:00Z', validade: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString(), responsavel_nome: 'Nome salvo' }]).filter(row => ids.includes(row.id)) : [], error: failure ? { message: 'db error' } : null }) } } } }
+  const db = { schema() { return this }, from(table) { return { select(fields) { if (table === 'labels' && fields.includes('ingredients(')) throw new Error('PGRST200: relação entre schemas indisponível'); return this }, in(key, ids) { return Promise.resolve({ data: table === 'labels' ? (rows ?? [{ ...label(1), status: 'ativa', metodo_conservacao: 'Refrigerado até 4°C', data_manipulacao: '2026-12-01T13:00:00Z', validade: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString(), responsavel_nome: 'Nome salvo' }]).filter(row => ids.includes(row.id)) : products.filter(product => ids.includes(product.id)), error: failure ? { message: 'db error' } : null }) } } } }
   const api = loadTs('src/app/api/labels/print-batch/route.ts', {
     '@/lib/session': { getMiseSession: async () => role ? { role } : null },
     '@/lib/supabase/server': { createServiceClient: () => { calls++; return db } },
@@ -117,4 +117,13 @@ test('checkout mostra produtos de grupos diferentes, quantidades e os dois modos
   assert.match(html, /Produto 1/); assert.match(html, /Produto 2/)
   assert.match(html, /5 cópia/); assert.match(html, /value="2"/); assert.match(html, /value="3"/)
   assert.match(html, /Imprimir tudo \(Bluetooth\)/); assert.match(html, /Imprimir pelo navegador/)
+})
+
+
+test('carrinho encontra categoria na consulta pública sem depender de relação entre schemas', async () => {
+  const row = { ...label(1), nome: 'Arroz japonês', ingredient_id: id(20), status: 'ativa', metodo_conservacao: 'Temperatura ambiente', data_manipulacao: new Date().toISOString(), validade: new Date(Date.now() + 8 * 3600000).toISOString(), created_at: new Date().toISOString(), responsavel_nome: 'Ana' }
+  const result = await harness({ rows: [row], products: [{ id: id(20), categoria_anvisa: 'shari' }] }).post()
+  assert.equal(result.status, 200)
+  assert.equal(result.body.labels[0].categoria_anvisa, 'shari')
+  assert.equal(result.body.labels[0].expiryFormat, 'datetime')
 })

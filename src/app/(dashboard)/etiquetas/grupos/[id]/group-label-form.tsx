@@ -27,6 +27,7 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
   const [expiries, setExpiries] = useState<Record<string, string>>({})
   const attempt = useRef<GroupLabelRequest | null>(null)
   const sending = useRef(false)
+  const errorNotice = useRef<HTMLParagraphElement>(null)
   const storageKey = `mise:group-labels:v1:${employeeId}:${groupId}`
   const selectedIds = products.filter(product => product.id in selected).map(product => product.id)
 
@@ -34,6 +35,12 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
     const next = changeGroupManipulation(productId, value, selectedIds, manipulations, expiries)
     setManipulations(next.manipulations); setExpiries(next.expiries)
   }
+
+  useEffect(() => {
+    if (!error) return
+    errorNotice.current?.focus({ preventScroll: true })
+    errorNotice.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [error])
   const total = Object.values(selected).reduce((sum, quantity) => sum + (Number(quantity) || 0), 0)
   const count = Object.keys(selected).length
   const invalid = Object.values(selected).some(quantity => !Number.isSafeInteger(Number(quantity)) || Number(quantity) < 1 || Number(quantity) > MAX_CART_COPIES)
@@ -166,7 +173,7 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
       </li>
     })}</ul>
     {!products.length && <p className="text-sm text-ink-muted">Nenhum produto ativo neste grupo. Escolha um subgrupo acima para consultar outros produtos.</p>}
-    {error && <p role="alert" className="rounded-lg border border-alert/30 bg-alert-soft p-4 text-sm text-alert-bright">{error}</p>}
+    {error && <p ref={errorNotice} tabIndex={-1} role="alert" className="scroll-m-8 rounded-lg border border-alert/30 bg-alert-soft p-4 text-sm text-alert-bright">{error}</p>}
     {notice && <p role="status" className="rounded-lg border border-fresh/30 bg-fresh-soft p-4 text-sm text-fresh-bright">{notice}</p>}
     <div className="sticky bottom-20 z-20 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-ember/30 bg-surface p-5 shadow-xl">
       <div><p className="font-semibold text-ink">{count} produto{count !== 1 ? 's' : ''} · {total} etiqueta{total !== 1 ? 's' : ''}</p><p className="mt-1 text-xs text-ink-muted">{generated ? 'Lote já salvo. Reimprimir não gera duplicatas.' : 'Marque os produtos e defina as quantidades antes de gerar.'}</p>{(invalid || count > MAX_CART_ITEMS || total > MAX_CART_COPIES) && <p role="alert" className="mt-2 text-xs text-alert-bright">Use quantidades inteiras: até 50 produtos e 500 etiquetas por lote.</p>}</div>

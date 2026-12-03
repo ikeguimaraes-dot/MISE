@@ -18,7 +18,7 @@ function harness({ role = 'cozinheiro', products = [product(20), product(21)], b
   let writes = 0, calls = 0
   const db = { schema() { return this }, from(table) {
     let inserted, requestedIds
-    const query = { select() { return this }, eq() { return this }, in(key, ids) { requestedIds = ids; return this },
+    const query = { select(fields) { if (table === 'labels' && fields.includes('ingredients(')) throw new Error('PGRST200: relação entre schemas indisponível'); return this }, eq() { return this }, in(key, ids) { requestedIds = ids; return this },
       insert(values) { inserted = values; return this },
       async maybeSingle() { return { data: table === 'responsaveis' ? { id: id(3), nome: 'Ana salva', responsavel_unidades: badResponsible ? [] : [{ unit_id: id(2) }] } : { id: id(1) }, error: dbFailure ? {} : null } },
       then(resolve) {
@@ -126,4 +126,18 @@ test('tela do grupo contém seleção individual, quantidades, selecionar todos 
   assert.ok(adminHtml.includes('Data de manipulação de Produto 20'))
   assert.ok(adminHtml.includes('Data de validade de Produto 20'))
   assert.ok(adminHtml.includes('type="datetime-local"'))
+})
+
+
+test('grupo consulta categoria separadamente e mantém horário do Shari inclusive ao retomar lote', async () => {
+  const app = harness({ products: [{ ...product(20), nome: 'Arroz japonês', categoria_anvisa: 'shari', metodo_conservacao: 'Temperatura ambiente' }, product(21)] })
+  const first = await app.post()
+  assert.equal(first.status, 201)
+  assert.equal(first.body.labels[0].categoria_anvisa, 'shari')
+  assert.equal(first.body.labels[0].expiryFormat, 'datetime')
+  const retry = await app.post()
+  assert.equal(retry.status, 200)
+  assert.equal(retry.body.recovered, true)
+  assert.equal(retry.body.labels[0].expiryFormat, 'datetime')
+  assert.equal(app.writes(), 1)
 })

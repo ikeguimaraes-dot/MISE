@@ -9,7 +9,6 @@ export type GeneratedGroupRow = {
   nome: string; marca: string | null; lote: string | null; sif: string | null; selo: string | null
   metodo_conservacao: string; data_manipulacao: string; validade: string; responsavel_nome: string; status: string
   validade_original?: string; validade_alterada_por?: string; validade_alterada_em?: string
-  ingredient?: { categoria_anvisa: string | null } | { categoria_anvisa: string | null }[] | null
 }
 
 export function changeGroupManipulation(productId: string, value: string, selectedIds: string[], manipulations: Record<string, string>, expiries: Record<string, string>) {
@@ -38,7 +37,7 @@ export function validateGroupLabelRequest(input: unknown): GroupLabelRequest {
   return { group_id: body.group_id as string, unit_id: body.unit_id as string, responsavel_id: body.responsavel_id as string, items }
 }
 
-export function recoverGroupLabels(rows: GeneratedGroupRow[], request: GroupLabelRequest, employeeId: string, admin = false): PrintableLabel[] | null {
+export function recoverGroupLabels(rows: GeneratedGroupRow[], request: GroupLabelRequest, employeeId: string, admin = false, categories: Record<string, string | null> = {}): PrintableLabel[] | null {
   if (!rows.length) return null
   if (rows.length !== request.items.length) throw new Error('Não foi possível confirmar o lote completo. Consulte as etiquetas antes de gerar outra seleção.')
   return request.items.map(item => {
@@ -49,8 +48,7 @@ export function recoverGroupLabels(rows: GeneratedGroupRow[], request: GroupLabe
     if (row.status !== 'ativa' || !(new Date(row.validade).getTime() > Date.now())) throw new Error('O lote já contém etiquetas vencidas ou finalizadas. Consulte as etiquetas salvas.')
     const age = Date.now() - new Date(row.data_manipulacao).getTime()
     if (!admin && (!Number.isFinite(age) || age < 0 || age >= 3 * 3600000)) throw new Error('O lote passou do prazo de reimpressão. Peça ajuda a um administrador.')
-    const ingredient = Array.isArray(row.ingredient) ? row.ingredient[0] : row.ingredient
-    const product = { nome: row.nome, categoria_anvisa: ingredient?.categoria_anvisa }
+    const product = { nome: row.nome, categoria_anvisa: categories[row.ingredient_id] }
     return { id: row.id, ...product, marca: row.marca, lote: row.lote, sif: row.sif, selo: row.selo, metodo: row.metodo_conservacao, dataManipulacao: row.data_manipulacao, validade: row.validade, respNome: row.responsavel_nome, quantidade: item.quantidade, expiryFormat: labelExpiryFormat(row.data_manipulacao, row.validade, admin, product) }
   })
 }

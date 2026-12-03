@@ -53,7 +53,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
     supabase.from('menu_items').select('id, nome').order('nome'),
     supabase.schema('mise').from('responsaveis').select('id, nome, responsavel_unidades(unit_id)').eq('ativo', true).order('nome'),
     supabase.schema('mise').from('labels')
-      .select('ingredient:ingredients(categoria_anvisa),id, employee_id, responsavel_nome, nome, marca, lote, sif, selo, metodo_conservacao, data_manipulacao, validade, created_at')
+      .select('ingredient_id,id, employee_id, responsavel_nome, nome, marca, lote, sif, selo, metodo_conservacao, data_manipulacao, validade, created_at')
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -66,7 +66,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
   }))
 
   let query = supabase.schema('mise').from('labels')
-    .select('ingredient:ingredients(categoria_anvisa),id, unit_id, employee_id, responsavel_nome, nome, tipo, peso_kg, marca, lote, sif, selo, metodo_conservacao, data_manipulacao, validade, status, created_at', { count: 'exact' })
+    .select('ingredient_id,id, unit_id, employee_id, responsavel_nome, nome, tipo, peso_kg, marca, lote, sif, selo, metodo_conservacao, data_manipulacao, validade, status, created_at', { count: 'exact' })
     .order('data_manipulacao', { ascending: false })
     .range(from, to)
 
@@ -78,6 +78,9 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
 
   const { data: labels, count } = await query
 
+  const ingredientIds = [...new Set([...(labels ?? []).map(label => label.ingredient_id), ultimaEtiqueta?.ingredient_id].filter(Boolean))]
+  const { data: labelProducts } = ingredientIds.length ? await supabase.from('ingredients').select('id,categoria_anvisa').in('id', ingredientIds) : { data: [] }
+  const labelCategories = new Map((labelProducts ?? []).map(product => [product.id, product.categoria_anvisa]))
   const unitIds = Array.from(new Set(labels?.map(l => l.unit_id) ?? []))
   const empIds = Array.from(new Set([
     ...(labels?.map(l => l.employee_id).filter(Boolean) ?? []),
@@ -120,7 +123,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
               isAdmin={isAdmin}
               id={ultimaEtiqueta.id}
               nome={ultimaEtiqueta.nome}
-              categoria_anvisa={(Array.isArray(ultimaEtiqueta.ingredient) ? ultimaEtiqueta.ingredient[0] : ultimaEtiqueta.ingredient)?.categoria_anvisa}
+              categoria_anvisa={labelCategories.get(ultimaEtiqueta.ingredient_id)}
               metodo={ultimaEtiqueta.metodo_conservacao}
               dataManipulacao={ultimaEtiqueta.data_manipulacao}
               validade={ultimaEtiqueta.validade}
@@ -208,7 +211,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Se
                         isAdmin={isAdmin}
                         id={l.id}
                         nome={l.nome}
-                        categoria_anvisa={(Array.isArray(l.ingredient) ? l.ingredient[0] : l.ingredient)?.categoria_anvisa}
+                        categoria_anvisa={labelCategories.get(l.ingredient_id)}
                         metodo={l.metodo_conservacao}
                         dataManipulacao={l.data_manipulacao}
                         validade={l.validade}

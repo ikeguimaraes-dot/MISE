@@ -120,3 +120,7 @@ Manipulação e validade são impressas somente como datas, em navegador, Blueto
 O botão Apagar produto aparece somente para administrador na lista e na edição. A API também exige administrador e marca o produto como inativo: ele deixa de aparecer nas emissões, preservando etiquetas e estoque históricos.
 
 Verificações: `node --test tests/*.test.mjs`, `npx tsc --noEmit --incremental false` e build da Vercel. As regressões incluem Ketchup de 720h, produtos de 48/72/360h, alteração de data em lote com prazos diferentes, formatos do Shari e dos demais produtos e autorização da exclusão.
+
+### Correção de consulta em grupo e histórico — 03/12/2026
+
+Os logs reais do Supabase registraram `PGRST200` na tentativa de incluir `ingredient:ingredients(categoria_anvisa)` na consulta de `mise.labels`: essa relação entre schemas não está disponível na Data API deste projeto. Grupo, carrinho e histórico agora consultam os campos da etiqueta e as categorias em `public.ingredients` separadamente, associando por `ingredient_id`. A retomada preserva os IDs do lote; a falha observada ocorria antes do INSERT. A tela também foca e revela a mensagem de erro. Os testes simulam a indisponibilidade da relação e cobrem Shari com nome diferente, tanto na geração quanto na recuperação do lote e no carrinho.

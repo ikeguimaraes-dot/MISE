@@ -6,7 +6,7 @@ import { calculateExpiry } from '@/lib/shelf-life'
 import { requestedLabelExpiry, saoPauloIso } from '@/lib/label-expiry'
 import { recoverGroupLabels, validateGroupLabelRequest, type GeneratedGroupRow } from '@/lib/group-labels'
 
-const FIELDS = 'ingredient:ingredients(categoria_anvisa),id,ingredient_id,unit_id,employee_id,responsavel_id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,status'
+const FIELDS = 'id,ingredient_id,unit_id,employee_id,responsavel_id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,status'
 
 export async function POST(request: Request) {
   const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -22,8 +22,14 @@ export async function POST(request: Request) {
   // IDs estáveis por tentativa permitem retomar após perda da resposta, sem duplicar etiquetas.
   const existing = await db.schema('mise').from('labels').select(FIELDS).in('id', ids)
   if (existing.error) return json({ error: 'Não foi possível conferir se este lote já foi gerado. Tente novamente.' }, 500)
+  let categories: Record<string, string | null> = {}
+  if (existing.data?.length) {
+    const products = await db.from('ingredients').select('id,categoria_anvisa').in('id', [...new Set(existing.data.map(row => row.ingredient_id))])
+    if (products.error) return json({ error: 'Não foi possível consultar as categorias das etiquetas. Tente novamente.' }, 500)
+    categories = Object.fromEntries((products.data ?? []).map(product => [product.id, product.categoria_anvisa]))
+  }
   try {
-    const labels = recoverGroupLabels(existing.data ?? [], input, actor.employeeId, actor.role === 'admin')
+    const labels = recoverGroupLabels(existing.data ?? [], input, actor.employeeId, actor.role === 'admin', categories)
     if (labels) return json({ labels, recovered: true })
   } catch (error) { return json({ error: error instanceof Error ? error.message : 'Lote inválido.' }, 409) }
 
@@ -35,6 +41,7 @@ export async function POST(request: Request) {
   ])
   if (group.error || unit.error || responsible.error || products.error) return json({ error: 'Não foi possível consultar os cadastros do grupo. Tente novamente.' }, 500)
   if (!group.data || !unit.data || !responsible.data?.responsavel_unidades?.some((link: { unit_id: string }) => link.unit_id === input.unit_id)) return json({ error: 'Confira o grupo, a unidade ativa e o responsável vinculado a ela.' }, 422)
+  categories = Object.fromEntries((products.data ?? []).map(product => [product.id, product.categoria_anvisa]))
   const person = responsible.data!
   const manipulation = new Date().toISOString()
   const rows: GeneratedGroupRow[] = []
@@ -61,14 +68,14 @@ export async function POST(request: Request) {
     if (inserted.error.code === '23505') {
       const retry = await db.schema('mise').from('labels').select(FIELDS).in('id', ids)
       try {
-        const labels = !retry.error && recoverGroupLabels(retry.data ?? [], input, actor.employeeId, actor.role === 'admin')
+        const labels = !retry.error && recoverGroupLabels(retry.data ?? [], input, actor.employeeId, actor.role === 'admin', categories)
         if (labels) return json({ labels, recovered: true })
       } catch { /* Um ID de outra seleção nunca autoriza impressão. */ }
     }
     return json({ error: 'Não foi possível confirmar a geração. Tente novamente com a mesma seleção.' }, 500)
   }
   try {
-    const labels = recoverGroupLabels(inserted.data ?? [], input, actor.employeeId, actor.role === 'admin')
+    const labels = recoverGroupLabels(inserted.data ?? [], input, actor.employeeId, actor.role === 'admin', categories)
     if (!labels) throw new Error('Lote sem confirmação')
     return json({ labels }, 201)
   }
