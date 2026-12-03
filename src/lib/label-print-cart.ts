@@ -1,6 +1,6 @@
 import { isUuid } from '@/lib/business-registration'
 import { buildTSPL, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
-import { escapeLabelHtml, inspectionText, formatLabelExpiry } from '@/lib/label-expiry'
+import { escapeLabelHtml, inspectionText, formatLabelExpiry, labelExpiryFormat } from '@/lib/label-expiry'
 
 export const MAX_CART_ITEMS = 50
 export const MAX_CART_COPIES = 500
@@ -38,11 +38,10 @@ export function batchBluetoothUrl(labels: PrintableLabel[]): string {
 export function batchPrintHtml(labels: PrintableLabel[]): string {
   if (!labels.length) throw new Error('Adicione etiquetas ao carrinho.')
   validatePrintCart(labels)
-  const fmt = (date: string) => new Date(date).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
   const pages = labels.flatMap(label => Array.from({ length: label.quantidade }, () => `<section class="label">
     <header><h1>${escapeLabelHtml(label.nome)}</h1><p>${escapeLabelHtml(label.metodo ?? '')}</p></header>
     <div class="metadata">${[label.marca ? `Marca: ${label.marca}` : '', label.lote ? `Lote: ${label.lote}` : '', inspectionText(label.sif, label.selo)].filter(Boolean).map(text => `<p>${escapeLabelHtml(text)}</p>`).join('')}</div>
-    <div class="dates"><p><b>MANIPULAÇÃO</b><span>${fmt(label.dataManipulacao)}</span></p><p><b>VALIDADE</b><strong>${formatLabelExpiry(label.validade, label.expiryFormat)}</strong></p></div>
+    <div class="dates"><p><b>MANIPULAÇÃO</b><span>${formatLabelExpiry(label.dataManipulacao, labelExpiryFormat(label.dataManipulacao, label.validade, false, label))}</span></p><p><b>VALIDADE</b><strong>${formatLabelExpiry(label.validade, labelExpiryFormat(label.dataManipulacao, label.validade, false, label))}</strong></p></div>
     <footer><p><b>RESP.:</b> ${escapeLabelHtml(label.respNome)}</p><small>#${escapeLabelHtml(label.id.slice(0, 6).toUpperCase())}</small></footer>
   </section>`)).join('')
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>MISE · Carrinho de impressão</title><style>

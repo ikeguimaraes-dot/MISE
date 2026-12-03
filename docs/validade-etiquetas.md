@@ -108,3 +108,15 @@ A categoria foi solicitada para sorvetes, salmão, atum, lagostim, lula, lagosta
 A migração em `supabase/tenant-migrations/maza/20261122211933_maza_frozen_thirty_days.sql` foi aplicada e verificada em 22/11/2026 e amplia apenas o CHECK de categorias no banco Maza (`dncqjezvndoxeqpklefy`). Ela fica fora das migrações globais para evitar aplicação acidental no KPH. A lista e a validação do app também excluem a categoria quando o workspace não é Maza. Não publicar este ajuste no projeto KPH como parte desta solicitação.
 
 Verificação: `node --test tests/maza-frozen.test.mjs` cobre isolamento entre perfis, validação do cadastro, limites térmicos, regras menores e fornecedor; `node --test tests/*.test.mjs` e build com as variáveis públicas do Maza verificam a integração.
+
+## Prazos do cadastro e impressão por grupo — 03/12/2026
+
+A emissão individual, a previsão e a emissão em grupo usam `getProductShelfLifeRule`: o prazo em `ingredients.prazo_validade_horas` prevalece sobre a regra genérica da categoria e sobre uma configuração antiga de `mise.ingredient_shelf_life`. Sem prazo próprio, usa-se a configuração por método ou o padrão da categoria. Shari mantém seu limite operacional de 8h; a categoria especial de congelados Maza mantém as restrições existentes. A data do fornecedor continua limitando a emissão individual.
+
+O cadastro oferece Ambiente de 1, 3, 15 e 30 dias, Confeitaria seca / suspiro em ambiente e Prazo do produto com conservação resfriada ou ambiente. Os atalhos de dias preenchem 24, 72, 360 ou 720 horas, somente para administrador. O rótulo visível é Fritos / empanados; a chave antiga `feitos_empanados` é mantida para compatibilidade.
+
+Manipulação e validade são impressas somente como datas, em navegador, Bluetooth, carrinho e reimpressões. Apenas a categoria Shari conserva os horários; reimpressões antigas sem categoria usam o nome Shari como fallback. Os instantes salvos continuam íntegros. No grupo, alterar a manipulação da primeira linha selecionada replica essa manipulação nas selecionadas e limpa seus ajustes manuais de vencimento para recalcular cada prazo individualmente.
+
+O botão Apagar produto aparece somente para administrador na lista e na edição. A API também exige administrador e marca o produto como inativo: ele deixa de aparecer nas emissões, preservando etiquetas e estoque históricos.
+
+Verificações: `node --test tests/*.test.mjs`, `npx tsc --noEmit --incremental false` e build da Vercel. As regressões incluem Ketchup de 720h, produtos de 48/72/360h, alteração de data em lote com prazos diferentes, formatos do Shari e dos demais produtos e autorização da exclusão.

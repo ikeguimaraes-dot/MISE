@@ -1,4 +1,4 @@
-import { MAZA_FROZEN_ENABLED, FOOD_CATEGORIES, CONSERVATION_METHODS, getShelfLifeRule } from '@/lib/shelf-life'
+import { MAZA_FROZEN_ENABLED, FOOD_CATEGORIES, CONSERVATION_METHODS, getProductShelfLifeRule } from '@/lib/shelf-life'
 import { isUuid } from '@/lib/business-registration'
 
 export const PRODUCT_CATEGORIES = [...(MAZA_FROZEN_ENABLED ? ['congelados_30_dias' as const] : []), 'molhos', 'ovos', 'shari', 'feitos_empanados', 'proteina', 'fruta', 'legume', 'verdura', 'graos', 'laticinios', 'panificacao', 'oleo_gordura', 'tempero', 'bebida_alcoolica', 'bebida_nao_alcoolica', 'descartavel', 'limpeza', 'outro'] as const
@@ -27,7 +27,7 @@ export function validateProduct(input: unknown) {
   if (prazo !== null && (!['number', 'string'].includes(typeof rawHours) || !Number.isFinite(prazo) || prazo <= 0 || (text('categoria_anvisa') !== 'bebidas' && prazo > 87600))) throw new Error(text('categoria_anvisa') === 'bebidas' ? 'Informe um prazo de validade positivo em horas.' : 'Informe um prazo positivo de até 87600 horas.')
   const sanitaryCategory = text('categoria_anvisa') || null
   if (sanitaryCategory && !FOOD_CATEGORIES.some(value => value.value === sanitaryCategory)) throw new Error('Selecione uma categoria sanitária válida.')
-  if (metodo) getShelfLifeRule(sanitaryCategory, metodo, prazo, prazo)
+  if (metodo) getProductShelfLifeRule(sanitaryCategory, metodo, prazo)
   else if (prazo !== null) throw new Error('Selecione a conservação para definir o prazo.')
   if (body.fornecedor_id && !isUuid(body.fornecedor_id)) throw new Error('Selecione um fornecedor válido.')
   function numeric(key: string, maximum = Infinity) {

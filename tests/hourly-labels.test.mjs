@@ -101,9 +101,9 @@ test('SIF/marca são validados e carregados na edição, com limpeza explícita'
 
 test('impressão Bluetooth inclui SIF, manipulação com hora e vencimento com hora sem ultrapassar 60mm',()=>{
  const {buildTSPL}=loadTs('src/lib/etiqueta-tspl.ts',{'@/lib/label-expiry':expiry})
- const data={nome:'Produto com um nome longo que ocupa todas as cinco linhas do topo',metodo:'Refrigerado até 4°C',dataManipulacao:'2026-11-17T13:00:00Z',validade:'2026-11-17T21:00:00Z',respNome:'Ana',id,sif:'1234'}
+ const data={categoria_anvisa:'shari',nome:'Produto com um nome longo que ocupa todas as cinco linhas do topo',metodo:'Refrigerado até 4°C',dataManipulacao:'2026-11-17T13:00:00Z',validade:'2026-11-17T21:00:00Z',respNome:'Ana',id,sif:'1234'}
  const printed=buildTSPL(data)
- assert.match(printed,/SIF 1234/);assert.match(printed,/MANIPULACAO: 17\/11\/26 10:00/);assert.match(printed,/ATE 18:00/)
+ assert.match(printed,/SIF 1234/);assert.match(printed,/MANIPULACAO: 17\/11\/26.*10:00/);assert.match(printed,/ATE 18:00/)
  for(const [,y]of printed.matchAll(/TEXT \d+,(\d+),/g))assert.ok(Number(y)+20<480)
  assert.doesNotMatch(buildTSPL({...data,sif:null}),/SIF 1234/)
  assert.ok(!expiry.escapeLabelHtml('<script>').includes('<script>'))

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PRODUCT_CATEGORIES, PRODUCT_UNITS } from '@/lib/product-registration'
-import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, getShelfLifeRule, requiresManufacturerShelfLife } from '@/lib/shelf-life'
+import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, getProductShelfLifeRule, requiresManufacturerShelfLife } from '@/lib/shelf-life'
 
 type Group = { id: string; name: string }
 type Supplier = { id: string; nome: string }
@@ -11,7 +11,7 @@ type Supplier = { id: string; nome: string }
 const CATEGORIAS = PRODUCT_CATEGORIES
 
 const CATEGORIA_ANVISA = FOOD_CATEGORIES
-const CATEGORY_LABELS: Record<string, string> = { congelados_30_dias: 'Congelados (30 dias)', molhos: 'Molhos', ovos: 'Ovos', shari: 'Shari (arroz japonês)', feitos_empanados: 'Feitos / empanados' }
+const CATEGORY_LABELS: Record<string, string> = { congelados_30_dias: 'Congelados (30 dias)', molhos: 'Molhos', ovos: 'Ovos', shari: 'Shari (arroz japonês)', feitos_empanados: 'Fritos / empanados' }
 const SANITARY_CATEGORIES: Record<string, string> = { congelados_30_dias: 'congelados_30_dias', molhos: 'molho_caldo', ovos: 'ovos', shari: 'shari', feitos_empanados: 'feitos_empanados', bebida_alcoolica: 'bebidas', bebida_nao_alcoolica: 'bebidas' }
 
 type Initial = {
@@ -65,7 +65,7 @@ export function ProdutoForm({
   const [error, setError] = useState('')
   const router = useRouter()
   let prazoSugerido: number | null = null
-  try { if (metodo) prazoSugerido = getShelfLifeRule(categoriaAnvisa, metodo, prazo ? Number(prazo) : null, prazo ? Number(prazo) : null).prazo_horas } catch { /* O servidor valida a configuração ao salvar. */ }
+  try { if (metodo) prazoSugerido = getProductShelfLifeRule(categoriaAnvisa, metodo, prazo ? Number(prazo) : null, prazo ? Number(prazo) : null).prazo_horas } catch { /* O servidor valida a configuração ao salvar. */ }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -174,8 +174,9 @@ export function ProdutoForm({
           </select>
           <label htmlFor="product-duration" className="mt-3 block text-xs font-medium text-ink-muted">Prazo de validade em horas{requiresManufacturerShelfLife(categoriaAnvisa, metodo) ? ' (conforme fabricante)' : ''}</label>
           <input id="product-duration" disabled={!isAdmin} type="number" min="0.01" max={categoriaAnvisa === 'bebidas' ? undefined : 87600} step="any" value={prazo} onChange={e => setPrazo(e.target.value)} placeholder={prazoSugerido ? String(prazoSugerido) : 'Informe o prazo'} className="w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink" />
+          {isAdmin && categoriaAnvisa !== 'shari' && <div className="mt-3 flex flex-wrap gap-2" aria-label="Prazos em dias">{[1, 3, 15, 30].map(days => <button key={days} type="button" onClick={() => setPrazo(String(days * 24))} aria-pressed={Number(prazo) === days * 24} className="rounded-lg border border-edge-strong px-3 py-2 text-xs text-ink hover:border-ember aria-pressed:border-ember aria-pressed:text-ember">{days} {days === 1 ? 'dia' : 'dias'}</button>)}</div>}
           {categoriaAnvisa === 'bebidas' && <p className="mt-2 text-xs text-ink-muted">Prazo livre, definido exclusivamente pelo administrador.</p>}
-          {prazoSugerido && <p className="mt-2 text-xs text-fresh-bright">Prazo aplicado: {prazoSugerido}h a partir da emissão. Os limites da categoria e do fornecedor são respeitados.</p>}
+          {prazoSugerido && <p className="mt-2 text-xs text-fresh-bright">Prazo aplicado: {prazoSugerido}h a partir da emissão. Prazo próprio do produto definido pela administração.</p>}
         </div>
 
         <div>

@@ -25,11 +25,11 @@ test('categoria seleciona automaticamente uma refrigeração compatível e calcu
   for (const missing of [null, undefined, '', 'desconhecida']) assert.equal(rules.getDefaultConservationMethod(missing), '')
 })
 
-test('impressão Bluetooth preserva data e hora do vencimento sem ultrapassar a etiqueta', () => {
+test('impressão Bluetooth preserva a data e omite hora fora do Shari sem ultrapassar a etiqueta', () => {
   const print = load('src/lib/etiqueta-tspl.ts', { '@/lib/label-expiry': expiry })
   const tspl = print.buildTSPL({ nome: 'Pescado cozido com um nome comprido para ocupar cinco linhas na etiqueta', metodo: 'Congelado abaixo de -18°C', dataManipulacao: '2026-11-13T13:00:00Z', validade: '2026-11-14T13:30:00Z', respNome: 'Ana', id: '123456' })
   assert.match(tspl, /14\/11\/26/)
-  assert.match(tspl, /ATE 10:30/)
+  assert.doesNotMatch(tspl, /ATE \d{2}:\d{2}/)
   for (const [, y] of tspl.matchAll(/TEXT \d+,(\d+),/g)) assert.ok(Number(y) + 20 < 480)
 })
 
@@ -93,7 +93,7 @@ test('o cadastro prevalece sobre categoria enviada e falhas no banco não libera
   const db = { from: query, schema() { return this } }
   const server = load('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': rules, '@/lib/supabase/server': { createServiceClient: () => db } })
   const input = { method: 'Refrigerado até 2°C', category: 'vegetal_cru', ingredientId: 'product' }
-  assert.equal((await server.resolveShelfLifeRule(input)).prazo_horas, 24)
+  assert.equal((await server.resolveShelfLifeRule(input)).prazo_horas, 200)
   results.ingredient_shelf_life = { error: { message: 'unavailable' } }
   await assert.rejects(server.resolveShelfLifeRule(input), /Não foi possível/)
 })
@@ -122,7 +122,7 @@ test('POST recalcula validade no servidor e não persiste prazo manipulado nem c
 
 
 test('ingredientes secos exigem prazo do fabricante e não herdam prazos de perecíveis', () => {
-  for (const category of rules.FOOD_CATEGORIES.filter(item => item.hours === null && item.value !== 'bebidas')) {
+  for (const category of rules.FOOD_CATEGORIES.filter(item => item.hours === null && !['bebidas', 'prazo_personalizado', 'confeitaria_seca'].includes(item.value))) {
     assert.equal(rules.requiresManufacturerShelfLife(category.value), true)
     assert.equal(rules.getDefaultConservationMethod(category.value), ['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos'].includes(category.value) ? 'Temperatura ambiente' : '')
     for (const method of ['Temperatura ambiente', 'Refrigerado até 4°C', 'Congelado -18°C']) {

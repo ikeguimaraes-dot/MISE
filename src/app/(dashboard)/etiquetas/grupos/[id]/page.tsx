@@ -5,7 +5,7 @@ import { FolderTree } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 import { EtiquetasBack, EtiquetasCards } from '../../_components/etiquetas-navigation'
 import { GroupLabelForm } from './group-label-form'
-import { getShelfLifeRule } from '@/lib/shelf-life'
+import { getProductShelfLifeRule } from '@/lib/shelf-life'
 import { groupFolderHref, parseGroupFolder } from '@/lib/group-folders'
 
 export default async function ProdutosDoGrupoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ unidade?: string }> }) {
@@ -26,15 +26,13 @@ export default async function ProdutosDoGrupoPage({ params, searchParams }: { pa
   if (groupResult.error || productsResult.error || childrenResult.error || unitsResult.error || responsiblesResult.error) throw new Error('Não foi possível carregar os produtos do grupo. Tente novamente.')
   if (!groupResult.data) notFound()
   const products = productsResult.data ?? []
-  const customRules = isAdmin && products.length ? await supabase.schema('mise').from('ingredient_shelf_life').select('ingredient_id,metodo_conservacao,prazo_horas').in('ingredient_id', products.map(product => product.id)) : { data: [], error: null }
+  const customRules = products.length ? await supabase.schema('mise').from('ingredient_shelf_life').select('ingredient_id,metodo_conservacao,prazo_horas').in('ingredient_id', products.map(product => product.id)) : { data: [], error: null }
   const groupProducts = products.map(product => {
-    if (!isAdmin) return product
     try {
       if (customRules.error) throw new Error('Não foi possível consultar a validade prevista. Atualize a página.')
       const savedHours = product.prazo_validade_horas == null ? null : Number(product.prazo_validade_horas)
       const custom = customRules.data?.find(rule => rule.ingredient_id === product.id && rule.metodo_conservacao === product.metodo_conservacao)
-      const limits = [savedHours, custom ? Number(custom.prazo_horas) : null].filter((hours): hours is number => hours !== null)
-      const rule = getShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao || '', limits.length ? Math.min(...limits) : null, savedHours)
+      const rule = getProductShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao || '', savedHours, custom ? Number(custom.prazo_horas) : null)
       return { ...product, prazo_horas_calculado: rule.prazo_horas }
     } catch (error) { return { ...product, erro_validade: error instanceof Error ? error.message : 'Validade pendente no cadastro.' } }
   })

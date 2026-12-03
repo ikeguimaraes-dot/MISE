@@ -2,6 +2,7 @@ import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
 import { ProdutoForm } from '../_components/produto-form'
 import { notFound } from 'next/navigation'
+import { AdminDeleteButton } from '@/components/admin-delete-button'
 
 export default async function EditarProdutoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -22,6 +23,7 @@ export default async function EditarProdutoPage({ params }: { params: Promise<{ 
         <h1 className="text-xl font-bold text-ink">Editar Produto</h1>
         <p className="text-sm text-ink-muted">{produto.nome}</p>
       </div>
+      {actor?.role === 'admin' && <AdminDeleteButton kind="product" id={produto.id} name={produto.nome} redirectTo="/cadastros/produtos" />}
       <ProdutoForm isAdmin={actor?.role === 'admin'} groups={groups ?? []} suppliers={suppliers ?? []} initial={produto} />
     </div>
   )

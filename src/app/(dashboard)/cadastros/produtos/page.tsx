@@ -2,11 +2,14 @@ import { createServiceClient } from '@/lib/supabase/server'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { FOOD_CATEGORIES } from '@/lib/shelf-life'
+import { AdminDeleteButton } from '@/components/admin-delete-button'
+import { getMiseSession } from '@/lib/session'
 
 type SearchParams = Promise<{ q?: string; group?: string; page?: string }>
 
 export default async function ProdutosPage({ searchParams }: { searchParams: SearchParams }) {
   const { q, group, page: pageParam } = await searchParams
+  const actor = await getMiseSession()
   const page = Math.max(1, Number(pageParam) || 1)
   const pageSize = 20
   const from = (page - 1) * pageSize
@@ -81,10 +84,11 @@ export default async function ProdutosPage({ searchParams }: { searchParams: Sea
                   <td className="px-5 py-3 text-ink-muted">{p.sif || '—'}</td>
                   <td className="px-5 py-3 text-ink-muted">{p.codigo ?? '—'}</td>
                   <td className="px-5 py-3 text-ink-muted">{groupsMap[p.group_id ?? ''] ?? '—'}</td>
-                  <td className="px-5 py-3 text-ink-muted">{p.categoria === 'congelados_30_dias' ? 'Congelados (30 dias)' : p.categoria}</td>
+                  <td className="px-5 py-3 text-ink-muted">{p.categoria === 'congelados_30_dias' ? 'Congelados (30 dias)' : p.categoria === 'feitos_empanados' ? 'Fritos / empanados' : p.categoria}</td>
                   <td className="px-5 py-3 text-ink-muted">{FOOD_CATEGORIES.find(category => category.value === p.categoria_anvisa)?.label ?? p.categoria_anvisa ?? <span className="text-warn-bright">Não cadastrada</span>}</td>
                   <td className="px-5 py-3 text-ink-muted">{p.unidade_padrao ?? '—'}</td>
                   <td className="px-5 py-3">
+                    {actor?.role === 'admin' && <AdminDeleteButton kind="product" id={p.id} name={p.nome} />}
                     <Link href={`/cadastros/produtos/${p.id}`} className="text-xs text-ink-subtle hover:text-ink transition-colors">
                       Editar
                     </Link>

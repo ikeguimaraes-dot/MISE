@@ -101,7 +101,7 @@ export function LabelForm({
   const [ruleResult, setRuleResult] = useState<{ key: string; rule?: ShelfLifeRule; error?: string } | null>(null)
   const [printPoints, setPrintPoints] = useState<PrintPoint[]>([])
   const [printPointId, setPrintPointId] = useState('')
-  const [savedLabel, setSavedLabel] = useState<{ id: string; nome: string; sif?: string | null; marca?: string | null; lote?: string | null; selo?: string | null; unit?: Unit; validade: string; dataManipulacao: string; metodo: string; respNome: string } | null>(null)
+  const [savedLabel, setSavedLabel] = useState<{ categoria_anvisa?: string | null; id: string; nome: string; sif?: string | null; marca?: string | null; lote?: string | null; selo?: string | null; unit?: Unit; validade: string; dataManipulacao: string; metodo: string; respNome: string } | null>(null)
   const [quantidade, setQuantidade] = useState(1)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -278,9 +278,9 @@ export function LabelForm({
         return
       }
 
-      const { id, validade: savedExpiry, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, data_manipulacao: savedManipulation, metodo_conservacao: savedMethod } = await res.json()
+      const { id, categoria_anvisa: savedCategory, validade: savedExpiry, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, data_manipulacao: savedManipulation, metodo_conservacao: savedMethod } = await res.json()
       const unitObj = units.find(u => u.id === selectedUnit)
-      setSavedLabel({ id, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, unit: unitObj, validade: savedExpiry, dataManipulacao: savedManipulation, metodo: savedMethod, respNome: selectedResponsavelNome.split(' ')[0] })
+      setSavedLabel({ id, categoria_anvisa: savedCategory ?? categoria, sif: savedSif, selo: savedSelo, marca: savedMarca, lote: savedLote, nome: savedNome, unit: unitObj, validade: savedExpiry, dataManipulacao: savedManipulation, metodo: savedMethod, respNome: selectedResponsavelNome.split(' ')[0] })
       if (addToCart && cart?.add({ id, nome: savedNome, quantidade: 1 })) setCartNotice('Etiqueta salva e adicionada ao carrinho. Você já pode escolher um produto de outro grupo.')
     } catch (error) { setError(error instanceof Error ? error.message : 'Falha ao salvar a etiqueta. Confira a lista antes de tentar novamente.') }
     finally { submitBusy.current = false; setSaving(false) }
@@ -288,7 +288,7 @@ export function LabelForm({
 
   function handlePrint() {
     if (!savedLabel) return
-    const fmtDate = (v: string) => new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
+    const fmtDate = (v: string) => formatLabelExpiry(v, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel))
     const respNome = savedLabel.respNome
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Etiqueta</title>
 <style>@page{size:60mm 60mm;margin:0}
@@ -314,7 +314,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
   ${inspectionText(savedLabel.sif, savedLabel.selo) ? `<div class="metodo">${escapeLabelHtml(inspectionText(savedLabel.sif, savedLabel.selo))}</div>` : ''}
   <div class="dates">
     <div class="row"><span class="lbl">MANIPULAÇÃO:</span><span>${fmtDate(savedLabel.dataManipulacao)}</span></div>
-    <div class="row"><span class="lbl">VALIDADE:</span><span class="validade-valor">${formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin))}</span></div>
+    <div class="row"><span class="lbl">VALIDADE:</span><span class="validade-valor">${formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel))}</span></div>
   </div>
   <div class="resp"><b>RESP.:</b> ${escapeLabelHtml(respNome)}</div>
   <div class="id">#${savedLabel.id.slice(0, 6).toUpperCase()}</div>
@@ -334,6 +334,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
     const respNome = savedLabel.respNome
     const tspl = buildTSPL({
       nome: savedLabel.nome,
+      categoria_anvisa: savedLabel.categoria_anvisa,
       marca: savedLabel.marca,
       lote: savedLabel.lote,
       sif: savedLabel.sif,
@@ -344,7 +345,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
       respNome,
       id: savedLabel.id,
       quantidade,
-      expiryFormat: labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin),
+      expiryFormat: labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel),
     })
     const b64 = tsplToBase64(tspl)
     const url = `miseprint://print?data=${encodeURIComponent(b64)}`
@@ -504,7 +505,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
             <label className="block text-xs font-medium text-ink-muted mb-1">Validade *</label>
             <div aria-live="polite" className={`rounded-lg border px-3 py-2 ${validade ? 'border-fresh/40 bg-fresh-soft' : 'border-edge-strong bg-surface-raised'}`}>
               <p className="text-sm text-ink">{loadingRule ? 'Calculando validade…' : validade ? new Date(`${validade}-03:00`).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Selecione a categoria e o método de conservação.'}</p>
-              {shelfRule && validade && <p className="mt-1 text-xs text-fresh-bright">{isAdmin && (validadeManual || (prazoHoras !== '' && Number(prazoHoras) > shelfRule.prazo_horas)) ? 'Validade definida pelo administrador' : shelfRule.source === 'custom' ? 'Prazo do produto limitado pela referência da categoria' : shelfRule.reference} · {validade ? Math.round((new Date(saoPauloIso(validade)).getTime() - new Date(saoPauloIso(dataManipulacao)).getTime()) / 3_600_000 * 100) / 100 : shelfRule.prazo_horas}h{validadeFornecedor ? ' · respeita a validade do fornecedor' : ''}</p>}
+              {shelfRule && validade && <p className="mt-1 text-xs text-fresh-bright">{isAdmin && (validadeManual || (prazoHoras !== '' && Number(prazoHoras) > shelfRule.prazo_horas)) ? 'Validade definida pelo administrador' : shelfRule.source === 'custom' ? 'Prazo definido no cadastro do produto' : shelfRule.reference} · {validade ? Math.round((new Date(saoPauloIso(validade)).getTime() - new Date(saoPauloIso(dataManipulacao)).getTime()) / 3_600_000 * 100) / 100 : shelfRule.prazo_horas}h{validadeFornecedor ? ' · respeita a validade do fornecedor' : ''}</p>}
             </div>
             {validityError && <p role="alert" className="mt-2 text-xs text-alert-bright">{validityError}</p>}
           </div>
@@ -640,11 +641,11 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
             <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '3mm 0', margin: '3mm 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5pt', lineHeight: 1.4 }}>
                 <span style={{ fontWeight: 'bold' }}>MANIPULAÇÃO:</span>
-                <span>{new Date(savedLabel.dataManipulacao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                <span>{formatLabelExpiry(savedLabel.dataManipulacao, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel))}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '9.5pt', lineHeight: 1.4 }}>
                 <span style={{ fontWeight: 'bold' }}>VALIDADE:</span>
-                <span style={{ fontSize: '10pt', fontWeight: 'bold' }}>{formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin))}</span>
+                <span style={{ fontSize: '10pt', fontWeight: 'bold' }}>{formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel))}</span>
               </div>
             </div>
             <div style={{ fontSize: '9pt' }}>

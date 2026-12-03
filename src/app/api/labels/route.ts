@@ -51,5 +51,5 @@ export async function POST(request: Request) {
   }
   const { data, error } = await supabase.schema('mise').from('labels').insert(body).select('id').single()
   if (error) return NextResponse.json({ error: 'Não foi possível salvar a etiqueta.' }, { status: 400 })
-  return NextResponse.json({ id: data.id, data_manipulacao: body.data_manipulacao, metodo_conservacao: body.metodo_conservacao, nome: body.nome, marca: body.marca ?? null, lote: body.lote ?? null, validade: body.validade, sif: body.sif ?? null, selo: body.selo ?? null })
+  return NextResponse.json({ id: data.id, categoria_anvisa: input.categoria_anvisa, data_manipulacao: body.data_manipulacao, metodo_conservacao: body.metodo_conservacao, nome: body.nome, marca: body.marca ?? null, lote: body.lote ?? null, validade: body.validade, sif: body.sif ?? null, selo: body.selo ?? null })
 }

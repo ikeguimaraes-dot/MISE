@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   } catch (error) { return json({ error: error instanceof Error ? error.message : 'Carrinho inválido.' }, 400) }
   const db = createServiceClient()
   const { data: rows, error } = await db.schema('mise').from('labels')
-    .select('id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,employee_id,status,created_at')
+    .select('ingredient:ingredients(categoria_anvisa),id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,employee_id,status,created_at')
     .in('id', items.map(item => item.id))
   if (error) return json({ error: 'Não foi possível consultar as etiquetas. Tente novamente.' }, 500)
   const now = Date.now()
@@ -35,7 +35,9 @@ export async function POST(request: Request) {
   if (employees.error) return json({ error: 'Não foi possível consultar os responsáveis.' }, 500)
   const labels: PrintableLabel[] = items.map(item => {
     const row = rows!.find(label => label.id === item.id)!
-    return { id: row.id, nome: row.nome, marca: row.marca, lote: row.lote, sif: row.sif, selo: row.selo, metodo: row.metodo_conservacao, dataManipulacao: row.data_manipulacao, validade: row.validade, respNome: row.responsavel_nome || employees.data?.find(employee => employee.id === row.employee_id)?.nome || '', quantidade: item.quantidade, expiryFormat: labelExpiryFormat(row.data_manipulacao, row.validade, actor.role === 'admin') }
+    const ingredient = Array.isArray(row.ingredient) ? row.ingredient[0] : row.ingredient
+    const product = { nome: row.nome, categoria_anvisa: (ingredient as { categoria_anvisa: string | null } | null)?.categoria_anvisa }
+    return { id: row.id, ...product, marca: row.marca, lote: row.lote, sif: row.sif, selo: row.selo, metodo: row.metodo_conservacao, dataManipulacao: row.data_manipulacao, validade: row.validade, respNome: row.responsavel_nome || employees.data?.find(employee => employee.id === row.employee_id)?.nome || '', quantidade: item.quantidade, expiryFormat: labelExpiryFormat(row.data_manipulacao, row.validade, actor.role === 'admin', product) }
   })
   return json({ labels })
 }

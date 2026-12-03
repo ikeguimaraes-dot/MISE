@@ -1,4 +1,4 @@
-import { inspectionText } from '@/lib/label-expiry'
+import { inspectionText, labelExpiryFormat, formatLabelExpiry } from '@/lib/label-expiry'
 
 export type EtiquetaTsplData = {
   marca?: string | null
@@ -6,6 +6,7 @@ export type EtiquetaTsplData = {
   sif?: string | null
   selo?: string | null
   nome: string
+  categoria_anvisa?: string | null
   metodo?: string | null
   dataManipulacao: string | Date
   validade: string | Date
@@ -72,6 +73,7 @@ function productNameLines(value: string, maxLines = 5): string[] {
 // nome+método no topo, bloco de datas centralizado, resp./#ID na base.
 export function buildTSPL(data: EtiquetaTsplData): string {
   const { nome, metodo, dataManipulacao, validade, respNome, id, quantidade = 1 } = data
+  const format = labelExpiryFormat(dataManipulacao, validade, false, data)
   const left = 16
   const cmds: string[] = []
   cmds.push('SIZE 60 mm, 60 mm')
@@ -95,14 +97,14 @@ export function buildTSPL(data: EtiquetaTsplData): string {
   y = Math.max(180, y + 14)
   cmds.push(`BAR ${left},${y},448,3`)
   y += 24
-  cmds.push(`TEXT ${left},${y},"2",0,1,1,"MANIPULACAO: ${fmtDate(dataManipulacao)} ${new Date(dataManipulacao).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}"`)
+  cmds.push(`TEXT ${left},${y},"2",0,1,1,"MANIPULACAO: ${formatLabelExpiry(dataManipulacao, format)}"`)
   y += 30
   // Validade em destaque — fonte "4" (24x32) só na data, é a info mais crítica pra cozinha.
   // Rótulo fica na fonte "2" de sempre, centralizado verticalmente contra a data maior.
   cmds.push(`TEXT ${left},${y + 6},"2",0,1,1,"VALIDADE:"`)
   cmds.push(`TEXT ${left + 116},${y},"4",0,1,1,"${fmtDate(validade)}"`)
   y += 36
-  if (data.expiryFormat !== 'date') {
+  if (format === 'datetime') {
     const horaValidade = new Date(validade).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
     cmds.push(`TEXT ${left + 116},${y},"2",0,1,1,"ATE ${horaValidade}"`)
     y += 24

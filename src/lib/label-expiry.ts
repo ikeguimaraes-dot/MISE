@@ -2,13 +2,14 @@ import { calculateExpiry } from '@/lib/shelf-life'
 
 export type LabelExpiryFormat = 'date' | 'datetime'
 
-// O limite usa o prazo completo entre manipulação e vencimento, não o tempo restante.
-export function labelExpiryFormat(manipulation: string | Date, expiry: string | Date, admin = false): LabelExpiryFormat {
-  const hours = (new Date(expiry).getTime() - new Date(manipulation).getTime()) / 3_600_000
-  return admin && Number.isFinite(hours) && hours >= 24 ? 'date' : 'datetime'
+export type LabelProduct = { categoria_anvisa?: string | null; nome?: string }
+
+export function labelExpiryFormat(_manipulation: string | Date, _expiry: string | Date, _admin = false, product: LabelProduct = {}): LabelExpiryFormat {
+  // A categoria prevalece; o nome atende reimpressões antigas sem categoria.
+  return product.categoria_anvisa === 'shari' || (!product.categoria_anvisa && /^shari(?:\s|$)/i.test(product.nome?.trim() ?? '')) ? 'datetime' : 'date'
 }
 
-export function formatLabelExpiry(expiry: string | Date, format: LabelExpiryFormat = 'datetime'): string {
+export function formatLabelExpiry(expiry: string | Date, format: LabelExpiryFormat = 'date'): string {
   return new Date(expiry).toLocaleString('pt-BR', {
     timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit',
     ...(format === 'datetime' ? { hour: '2-digit', minute: '2-digit' } as const : {}),

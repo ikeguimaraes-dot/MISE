@@ -6,7 +6,7 @@ import { calculateExpiry } from '@/lib/shelf-life'
 import { requestedLabelExpiry, saoPauloIso } from '@/lib/label-expiry'
 import { recoverGroupLabels, validateGroupLabelRequest, type GeneratedGroupRow } from '@/lib/group-labels'
 
-const FIELDS = 'id,ingredient_id,unit_id,employee_id,responsavel_id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,status'
+const FIELDS = 'ingredient:ingredients(categoria_anvisa),id,ingredient_id,unit_id,employee_id,responsavel_id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,status'
 
 export async function POST(request: Request) {
   const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })

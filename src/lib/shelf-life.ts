@@ -9,7 +9,13 @@ const MAZA_FROZEN_CATEGORY = { value: 'congelados_30_dias', label: 'Congelados (
 export const FOOD_CATEGORIES = [
   ...(MAZA_FROZEN_ENABLED ? [MAZA_FROZEN_CATEGORY] : []),
   { value: 'shari', label: 'Shari (arroz japonês) · 8 horas', hours: 8, maxTemperature: 4 },
-  { value: 'feitos_empanados', label: 'Feitos / empanados · 24 horas', hours: 24, maxTemperature: 4 },
+  { value: 'feitos_empanados', label: 'Fritos / empanados · 24 horas', hours: 24, maxTemperature: 4 },
+  { value: 'ambiente_1_dia', label: 'Ambiente · 1 dia (inclui suspiro)', hours: 24, maxTemperature: null },
+  { value: 'ambiente_3_dias', label: 'Ambiente · 3 dias', hours: 72, maxTemperature: null },
+  { value: 'ambiente_15_dias', label: 'Ambiente · 15 dias', hours: 360, maxTemperature: null },
+  { value: 'ambiente_30_dias', label: 'Ambiente · 30 dias', hours: 720, maxTemperature: null },
+  { value: 'prazo_personalizado', label: 'Prazo do produto · resfriado ou ambiente', hours: null, maxTemperature: null },
+  { value: 'confeitaria_seca', label: 'Confeitaria seca / suspiro · ambiente', hours: null, maxTemperature: null },
   { value: 'ovos', label: 'Ovos (prazo conforme fabricante)', hours: null, maxTemperature: null },
   { value: 'bebidas', label: 'Bebidas (prazo definido pelo admin)', hours: null, maxTemperature: null },
   { value: 'proteina_animal_cozida', label: 'Carnes e aves cozidas', hours: 72, maxTemperature: 4 },
@@ -56,6 +62,8 @@ export type ShelfLifeRule = {
 const AMBIENT_DRY_CATEGORIES = new Set(['farinhas_feculas', 'graos_massas_secas', 'temperos_especiarias_secos'])
 
 export function getDefaultConservationMethod(category: string | null | undefined): string {
+  if (category === 'prazo_personalizado') return 'Refrigerado até 4°C'
+  if (category?.startsWith('ambiente_') || category === 'confeitaria_seca') return 'Temperatura ambiente'
   if (category === 'congelados_30_dias' && MAZA_FROZEN_ENABLED) return 'Congelado -18°C'
   if (category === 'shari' || AMBIENT_DRY_CATEGORIES.has(category ?? '')) return 'Temperatura ambiente'
   const food = FOOD_CATEGORIES.find(item => item.value === category)
@@ -63,7 +71,7 @@ export function getDefaultConservationMethod(category: string | null | undefined
 }
 
 export function requiresManufacturerShelfLife(category: string | null | undefined, method?: string): boolean {
-  if (category === 'bebidas') return false
+  if (category === 'bebidas' || category === 'prazo_personalizado' || category === 'confeitaria_seca') return false
   if (AMBIENT_DRY_CATEGORIES.has(category ?? '') && method === 'Temperatura ambiente') return false
   return FOOD_CATEGORIES.some(item => item.value === category && item.hours === null)
 }
@@ -86,6 +94,18 @@ export function getShelfLifeRule(category: string | null | undefined, method: st
   }
   const food = FOOD_CATEGORIES.find(item => item.value === category)
   if (!food) throw new Error('Selecione a categoria sanitária do produto para calcular a validade.')
+  if (food.value === 'prazo_personalizado' || food.value === 'confeitaria_seca') {
+    if (food.value === 'confeitaria_seca' && normalized !== 'Temperatura ambiente') throw new Error('Confeitaria seca / suspiro exige conservação em temperatura ambiente.')
+    if (!['Refrigerado até 2°C', 'Refrigerado até 4°C', 'Refrigerado até 5°C', 'Temperatura ambiente'].includes(normalized)) throw new Error('Selecione conservação resfriada ou temperatura ambiente.')
+    const hours = customHours ?? manufacturerHours
+    if (typeof hours !== 'number' || !Number.isFinite(hours) || hours <= 0) throw new Error('Defina o prazo de validade deste produto no cadastro.')
+    return { prazo_horas: hours, source: 'custom', reference: 'Prazo definido pela administração para a conservação selecionada' }
+  }
+  if (food.value.startsWith('ambiente_')) {
+    if (normalized !== 'Temperatura ambiente') throw new Error('Esta categoria exige conservação em temperatura ambiente.')
+    const hours = food.hours!
+    return { prazo_horas: customHours && customHours > 0 ? customHours : hours, source: 'operational', reference: 'Prazo em temperatura ambiente definido pela administração' }
+  }
   if (food.value === 'bebidas') {
     if (!CONSERVATION_METHODS.some(item => item.value === normalized)) throw new Error('Selecione o método de conservação.')
     const hours = customHours ?? manufacturerHours
@@ -127,11 +147,25 @@ export function getShelfLifeRule(category: string | null | undefined, method: st
     hours = conservation.hours
   }
   else if ('maxTemperature' in conservation) {
-    if (conservation.maxTemperature > food.maxTemperature) throw new Error(`Esta categoria exige refrigeração de no máximo ${food.maxTemperature} °C. Selecione uma temperatura compatível.`)
+    if (food.maxTemperature == null || conservation.maxTemperature > food.maxTemperature) throw new Error(`Esta categoria exige refrigeração de no máximo ${food.maxTemperature} °C. Selecione uma temperatura compatível.`)
     hours = food.hours
   } else throw new Error('Método sem regra de validade.')
   const useCustom = typeof customHours === 'number' && Number.isFinite(customHours) && customHours > 0 && customHours < hours
   return { prazo_horas: useCustom ? customHours : hours, source: useCustom ? 'custom' : 'cvs', reference: SHELF_LIFE_REFERENCE }
+}
+
+// O cadastro aprovado pelo admin é a fonte do prazo do produto. A regra genérica
+// só fornece o padrão quando o produto não possui um prazo próprio.
+export function getProductShelfLifeRule(category: string | null | undefined, method: string, savedHours?: number | null, fallbackHours?: number | null): ShelfLifeRule {
+  if (category === 'congelados_30_dias') {
+    const limits = [savedHours, fallbackHours].filter((hours): hours is number => hours != null && Number.isFinite(hours) && hours > 0)
+    return getShelfLifeRule(category, method, limits.length ? Math.min(...limits) : null, savedHours)
+  }
+  const hours = savedHours ?? fallbackHours
+  const base = getShelfLifeRule(category, method, hours, hours)
+  if (category === 'shari' || hours == null) return base
+  if (!Number.isFinite(hours) || hours <= 0) throw new Error('Prazo inválido no cadastro do produto.')
+  return { prazo_horas: hours, source: 'custom', reference: 'Prazo definido pela administração no cadastro do produto' }
 }
 
 export function calculateExpiry(manipulation: string, hours: number, supplierExpiry?: string | null): string {

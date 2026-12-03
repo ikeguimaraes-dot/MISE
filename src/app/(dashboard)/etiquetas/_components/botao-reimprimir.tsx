@@ -17,6 +17,7 @@ export function BotaoReimprimir({
   respNome,
   label = 'Reimprimir',
   isAdmin = false,
+  categoria_anvisa,
 }: {
   id: string
   marca?: string | null
@@ -29,11 +30,13 @@ export function BotaoReimprimir({
   validade: string
   respNome: string
   label?: string
+  categoria_anvisa?: string | null
   isAdmin?: boolean
 }) {
   function handleReprint() {
     const tspl = buildTSPL({
       nome,
+      categoria_anvisa,
       marca,
       lote,
       sif,
@@ -44,7 +47,7 @@ export function BotaoReimprimir({
       respNome,
       id,
       quantidade: 1,
-      expiryFormat: labelExpiryFormat(dataManipulacao, validade, isAdmin),
+      expiryFormat: labelExpiryFormat(dataManipulacao, validade, isAdmin, { nome, categoria_anvisa }),
     })
     const b64 = tsplToBase64(tspl)
     const url = `miseprint://print?data=${encodeURIComponent(b64)}`

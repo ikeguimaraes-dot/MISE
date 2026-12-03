@@ -8,32 +8,33 @@ const cart = loadTs('src/lib/label-print-cart.ts', { '@/lib/business-registratio
 const manipulation = '2026-12-01T13:00:00.000Z'
 const label = { id: '11111111-1111-4111-8111-111111111111', nome: 'Produto', metodo: 'Refrigerado até 4°C', dataManipulacao: manipulation, respNome: 'Ana', quantidade: 1 }
 
-test('admin: abaixo de 24h mostra horário; exatamente 24h e 48h mostram só a data', () => {
-  for (const [hours, expected] of [[8, 'datetime'], [23.999, 'datetime'], [24, 'date'], [48, 'date']]) {
+test('apenas Shari imprime hora, independentemente do prazo ou perfil do usuário', () => {
+  for (const admin of [true, false]) for (const hours of [8, 24, 48, 720]) {
     const end = new Date(new Date(manipulation).getTime() + hours * 3600000).toISOString()
-    assert.equal(expiry.labelExpiryFormat(manipulation, end, true), expected)
-    assert.equal(expiry.labelExpiryFormat(manipulation, end, false), 'datetime')
+    assert.equal(expiry.labelExpiryFormat(manipulation, end, admin, { nome: 'Ketchup' }), 'date')
+    assert.equal(expiry.labelExpiryFormat(manipulation, end, admin, { categoria_anvisa: 'shari', nome: 'Arroz japonês' }), 'datetime')
+    assert.equal(expiry.labelExpiryFormat(manipulation, end, admin, { nome: 'Shari' }), 'datetime')
+    assert.equal(expiry.labelExpiryFormat(manipulation, end, admin, { categoria_anvisa: 'molho_caldo', nome: 'Base shari sú' }), 'date')
   }
-  assert.equal(expiry.formatLabelExpiry('2026-12-03T13:00:00Z', 'date'), '03/12/26')
+})
+
+test('formatos usam o fuso de São Paulo inclusive na virada do dia', () => {
+  assert.equal(expiry.formatLabelExpiry('2026-12-03T01:00:00Z'), '02/12/26')
   assert.match(expiry.formatLabelExpiry('2026-12-01T21:00:00Z', 'datetime'), /01\/12\/26.*18:00/)
 })
 
-test('regra usa o prazo completo e não o tempo restante ou a troca de dia em São Paulo', () => {
-  assert.equal(expiry.labelExpiryFormat('2020-12-31T23:00:00-03:00', '2021-01-02T23:00:00-03:00', true), 'date')
-  assert.equal(expiry.labelExpiryFormat('2026-12-01T23:30:00-03:00', '2026-12-02T01:30:00-03:00', true), 'datetime')
-  assert.equal(expiry.formatLabelExpiry('2026-12-03T01:00:00Z', 'date'), '02/12/26')
-})
-
-test('Bluetooth e navegador concordam no formato, preservando a hora real no dado salvo', () => {
-  for (const hours of [8, 24, 48]) {
+test('Bluetooth e navegador removem ambas as horas; Shari preserva ambas; dados salvos são mantidos', () => {
+  for (const categoria_anvisa of ['molho_caldo', 'shari']) for (const hours of [8, 24, 48, 720]) {
     const validade = new Date(new Date(manipulation).getTime() + hours * 3600000).toISOString()
-    const data = { ...label, validade, expiryFormat: expiry.labelExpiryFormat(manipulation, validade, true) }
-    const command = tspl.buildTSPL(data)
-    const html = cart.batchPrintHtml([data])
-    const printedExpiry = html.match(/<strong>(.*?)<\/strong>/)[1]
-    assert.equal(/"ATE \d{2}:\d{2}"/.test(command), hours < 24)
-    assert.equal(/\d{2}:\d{2}/.test(printedExpiry), hours < 24)
+    // Uma preferência antiga de impressão não pode voltar a mostrar hora em outros produtos.
+    const data = { ...label, categoria_anvisa, validade, expiryFormat: 'datetime' }
+    const command = tspl.buildTSPL(data), html = cart.batchPrintHtml([data])
+    const showTime = categoria_anvisa === 'shari'
+    assert.equal(/"ATE \d{2}:\d{2}"/.test(command), showTime)
+    assert.equal(/MANIPULACAO: .*\d{2}:\d{2}/.test(command), showTime)
+    assert.equal(/<strong>[^<]*\d{2}:\d{2}/.test(html), showTime)
+    assert.equal(/<span>[^<]*\d{2}:\d{2}/.test(html), showTime)
     assert.equal(data.validade, validade)
-    assert.match(command, /MANIPULACAO: 01\/12\/26 10:00/)
+    assert.equal(data.dataManipulacao, manipulation)
   }
 })

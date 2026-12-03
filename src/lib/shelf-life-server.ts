@@ -1,5 +1,5 @@
 import { createServiceClient } from '@/lib/supabase/server'
-import { getShelfLifeRule } from '@/lib/shelf-life'
+import { getShelfLifeRule, getProductShelfLifeRule } from '@/lib/shelf-life'
 
 export type ProductShelfLifeSettings = { categoria_anvisa: string | null; metodo_conservacao: string | null; prazo_validade_horas: number | null }
 
@@ -13,6 +13,5 @@ export async function resolveShelfLifeRule({ method, category, ingredientId, man
   const custom = await supabase.schema('mise').from('ingredient_shelf_life').select('prazo_horas').eq('ingredient_id', ingredientId).eq('metodo_conservacao', savedMethod).maybeSingle()
   if (custom.error) throw new Error('Não foi possível consultar as regras do produto. Tente novamente.')
   const savedHours = product.data.prazo_validade_horas == null ? null : Number(product.data.prazo_validade_horas)
-  const limits = [savedHours, custom.data ? Number(custom.data.prazo_horas) : null].filter((hours): hours is number => hours !== null)
-  return getShelfLifeRule(product.data.categoria_anvisa || category, savedMethod, limits.length ? Math.min(...limits) : null, savedHours ?? manufacturerHours)
+  return getProductShelfLifeRule(product.data.categoria_anvisa || category, savedMethod, savedHours, custom.data ? Number(custom.data.prazo_horas) : manufacturerHours)
 }

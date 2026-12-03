@@ -3,18 +3,18 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-export function AdminDeleteButton({ id, name, kind, onDeleted, redirectTo, disabled = false }: { id: string; name: string; kind: 'label' | 'group'; onDeleted?: () => void | Promise<void>; redirectTo?: string; disabled?: boolean }) {
+export function AdminDeleteButton({ id, name, kind, onDeleted, redirectTo, disabled = false }: { id: string; name: string; kind: 'label' | 'group' | 'product'; onDeleted?: () => void | Promise<void>; redirectTo?: string; disabled?: boolean }) {
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const noun = kind === 'label' ? 'etiqueta' : 'grupo'
+  const noun = kind === 'label' ? 'etiqueta' : kind === 'product' ? 'produto' : 'grupo'
 
   async function remove() {
-    if (pending || !window.confirm(`Apagar ${noun} “${name}”? Esta ação é permanente.`)) return
+    if (pending || !window.confirm(`Apagar ${noun} “${name}”? ${kind === 'product' ? 'O produto sairá do catálogo ativo. O histórico de etiquetas será preservado.' : 'Esta ação é permanente.'}`)) return
     setPending(true)
     setError('')
     try {
-      const response = await fetch(`/api/${kind === 'label' ? 'labels' : 'grupos'}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      const response = await fetch(`/api/${kind === 'label' ? 'labels' : kind === 'product' ? 'produtos' : 'grupos'}/${encodeURIComponent(id)}`, { method: 'DELETE' })
       const result = await response.json()
       if (!response.ok || !result.deleted || result.id !== id) throw new Error(result.error || `Não foi possível confirmar a exclusão do ${noun}.`)
       if (onDeleted) await onDeleted()
