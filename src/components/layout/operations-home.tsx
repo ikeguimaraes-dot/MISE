@@ -8,6 +8,7 @@ const modules = [
   { name: 'Etiquetas', eyebrow: 'IDENTIFICAÇÃO', description: 'Da preparação à mesa, tudo identificado.', href: '/etiquetas', icon: Tag, action: 'Emitir etiqueta', color: 'orange' },
   { name: 'Validades', eyebrow: 'SEGURANÇA ALIMENTAR', description: 'O próximo vencimento merece sua atenção.', href: '/validades', icon: Clock3, action: 'Conferir validades', color: 'green' },
   { name: 'Checklists', eyebrow: 'RITMO', description: 'O padrão da casa, em cada detalhe.', href: '/checklists', icon: ClipboardCheck, action: 'Acessar rotinas', color: 'blue' },
+  { name: 'Avaliação Gestão', eyebrow: 'GESTÃO HOS', description: 'Visitas às casas, conformidade e evolução da gestão.', href: '/avaliacao-gestao', icon: ClipboardCheck, action: 'Acessar avaliações', color: 'green', manager: true },
   { name: 'Resumo operacional', eyebrow: 'TURNO', description: 'O que aconteceu, registrado para amanhã.', href: '/relatorio-diario', icon: BookOpen, action: 'Preencher resumo', color: 'purple', manager: true },
 ]
 

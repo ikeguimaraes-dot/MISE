@@ -1,0 +1,1052 @@
+{
+  "version": "hos-2026-12-v1",
+  "restaurant": {
+    "pillars": [
+      {
+        "id": "01",
+        "name": "Fachada, acesso e recepção",
+        "weight": 0.02,
+        "items": [
+          {
+            "id": "01.01",
+            "text": "Fachada limpa, conservada e iluminada"
+          },
+          {
+            "id": "01.02",
+            "text": "Comunicação visual e identidade da casa"
+          },
+          {
+            "id": "01.03",
+            "text": "Entrada, fila e espera organizadas"
+          },
+          {
+            "id": "01.04",
+            "text": "Recepção cordial e preparada"
+          },
+          {
+            "id": "01.05",
+            "text": "Gestão de reservas e ocupação"
+          },
+          {
+            "id": "01.06",
+            "text": "Valet organizado, quando aplicável"
+          }
+        ]
+      },
+      {
+        "id": "02",
+        "name": "Salão e ambientação",
+        "weight": 0.05,
+        "items": [
+          {
+            "id": "02.01",
+            "text": "Praças e mesas organizadas"
+          },
+          {
+            "id": "02.02",
+            "text": "Mise en place conforme padrão"
+          },
+          {
+            "id": "02.03",
+            "text": "Mobiliário, louças e utensílios conservados"
+          },
+          {
+            "id": "02.04",
+            "text": "Temperatura, iluminação, música e acústica adequadas"
+          },
+          {
+            "id": "02.05",
+            "text": "Aparadores e estações organizados"
+          },
+          {
+            "id": "02.06",
+            "text": "Banheiros limpos e abastecidos"
+          },
+          {
+            "id": "02.07",
+            "text": "Ambiente adequado sob a ótica do cliente"
+          }
+        ]
+      },
+      {
+        "id": "03",
+        "name": "Headcount, escala e equipe",
+        "weight": 0.1,
+        "items": [
+          {
+            "id": "03.01",
+            "text": "HC aprovado versus disponível"
+          },
+          {
+            "id": "03.02",
+            "text": "Disponibilidade por setor e turno"
+          },
+          {
+            "id": "03.03",
+            "text": "Escala compatível com demanda"
+          },
+          {
+            "id": "03.04",
+            "text": "Distribuição de posições"
+          },
+          {
+            "id": "03.05",
+            "text": "Faltas, atrasos e posições descobertas tratados"
+          },
+          {
+            "id": "03.06",
+            "text": "Extras justificados"
+          },
+          {
+            "id": "03.07",
+            "text": "Intervalos e folgas acompanhados"
+          },
+          {
+            "id": "03.08",
+            "text": "Uniformização e higiene pessoal"
+          }
+        ]
+      },
+      {
+        "id": "04",
+        "name": "Briefing e desenvolvimento",
+        "weight": 0.04,
+        "items": [
+          {
+            "id": "04.01",
+            "text": "Briefing realizado"
+          },
+          {
+            "id": "04.02",
+            "text": "Metas do turno comunicadas"
+          },
+          {
+            "id": "04.03",
+            "text": "Equipe conhece itens 85 e 86"
+          },
+          {
+            "id": "04.04",
+            "text": "Conhecimento de cardápio e alergênicos"
+          },
+          {
+            "id": "04.05",
+            "text": "Reservas, eventos e clientes especiais comunicados"
+          },
+          {
+            "id": "04.06",
+            "text": "Calendário de treinamentos cumprido"
+          },
+          {
+            "id": "04.07",
+            "text": "Conhecimento dos procedimentos"
+          }
+        ]
+      },
+      {
+        "id": "05",
+        "name": "Atendimento e experiência",
+        "weight": 0.12,
+        "items": [
+          {
+            "id": "05.01",
+            "text": "Abordagem inicial e apresentação"
+          },
+          {
+            "id": "05.02",
+            "text": "Tempo de atendimento adequado"
+          },
+          {
+            "id": "05.03",
+            "text": "Conhecimento técnico dos produtos"
+          },
+          {
+            "id": "05.04",
+            "text": "Venda consultiva"
+          },
+          {
+            "id": "05.05",
+            "text": "Acompanhamento da mesa"
+          },
+          {
+            "id": "05.06",
+            "text": "Comunicação entre setores"
+          },
+          {
+            "id": "05.07",
+            "text": "Confirmação da satisfação"
+          },
+          {
+            "id": "05.08",
+            "text": "Reclamações e crises tratadas"
+          },
+          {
+            "id": "05.09",
+            "text": "Fechamento da conta e despedida"
+          }
+        ]
+      },
+      {
+        "id": "06",
+        "name": "Gestão comercial e performance",
+        "weight": 0.1,
+        "items": [
+          {
+            "id": "06.01",
+            "text": "Gerente conhece metas semanal e mensal"
+          },
+          {
+            "id": "06.02",
+            "text": "Conhece faturamento e atingimento"
+          },
+          {
+            "id": "06.03",
+            "text": "Acompanha ticket médio e clientes"
+          },
+          {
+            "id": "06.04",
+            "text": "Estratégias de recuperação de metas"
+          },
+          {
+            "id": "06.05",
+            "text": "Performance individual dos garçons"
+          },
+          {
+            "id": "06.06",
+            "text": "Ações comerciais executadas"
+          },
+          {
+            "id": "06.07",
+            "text": "Reservas e oportunidades de eventos"
+          },
+          {
+            "id": "06.08",
+            "text": "Cardápios, preços e campanhas atualizados"
+          }
+        ]
+      },
+      {
+        "id": "07",
+        "name": "Cozinha e qualidade",
+        "weight": 0.12,
+        "items": [
+          {
+            "id": "07.01",
+            "text": "Limpeza e organização da produção"
+          },
+          {
+            "id": "07.02",
+            "text": "Mise en place e capacidade de atendimento"
+          },
+          {
+            "id": "07.03",
+            "text": "Fichas técnicas cumpridas"
+          },
+          {
+            "id": "07.04",
+            "text": "Porções, apresentação e temperatura padronizadas"
+          },
+          {
+            "id": "07.05",
+            "text": "Tempo de produção adequado"
+          },
+          {
+            "id": "07.06",
+            "text": "Validade, etiquetas e armazenamento"
+          },
+          {
+            "id": "07.07",
+            "text": "Temperatura dos equipamentos controlada"
+          },
+          {
+            "id": "07.08",
+            "text": "Prevenção de contaminação cruzada"
+          },
+          {
+            "id": "07.09",
+            "text": "Perdas e desperdícios controlados"
+          },
+          {
+            "id": "07.10",
+            "text": "Pia e fluxo de utensílios organizados"
+          }
+        ]
+      },
+      {
+        "id": "08",
+        "name": "Bar e bebidas",
+        "weight": 0.05,
+        "items": [
+          {
+            "id": "08.01",
+            "text": "Estações limpas e organizadas"
+          },
+          {
+            "id": "08.02",
+            "text": "Mise en place e abastecimento"
+          },
+          {
+            "id": "08.03",
+            "text": "Fichas técnicas de drinks"
+          },
+          {
+            "id": "08.04",
+            "text": "Dosagens e apresentação"
+          },
+          {
+            "id": "08.05",
+            "text": "Tempo de entrega"
+          },
+          {
+            "id": "08.06",
+            "text": "Garrafas abertas, insumos e perdas controlados"
+          },
+          {
+            "id": "08.07",
+            "text": "Gelo disponível e adequado"
+          },
+          {
+            "id": "08.08",
+            "text": "Taças, copos e equipamentos conservados"
+          }
+        ]
+      },
+      {
+        "id": "09",
+        "name": "Estoque e abastecimento",
+        "weight": 0.07,
+        "items": [
+          {
+            "id": "09.01",
+            "text": "Organização física"
+          },
+          {
+            "id": "09.02",
+            "text": "Identificação e armazenamento"
+          },
+          {
+            "id": "09.03",
+            "text": "PVPS cumprido"
+          },
+          {
+            "id": "09.04",
+            "text": "Itens 85 e 86 acompanhados"
+          },
+          {
+            "id": "09.05",
+            "text": "Previsão de reposição"
+          },
+          {
+            "id": "09.06",
+            "text": "Marcas aprovadas"
+          },
+          {
+            "id": "09.07",
+            "text": "Contagens e inventários"
+          },
+          {
+            "id": "09.08",
+            "text": "Transferências, perdas e requisições"
+          },
+          {
+            "id": "09.09",
+            "text": "Alinhamento com compras e operação"
+          }
+        ]
+      },
+      {
+        "id": "10",
+        "name": "Caixa, PDV e controles",
+        "weight": 0.06,
+        "items": [
+          {
+            "id": "10.01",
+            "text": "Atena e equipamentos funcionando"
+          },
+          {
+            "id": "10.02",
+            "text": "Pedidos e comandas lançados corretamente"
+          },
+          {
+            "id": "10.03",
+            "text": "Cancelamentos, descontos e cortesias controlados"
+          },
+          {
+            "id": "10.04",
+            "text": "Exceções autorizadas"
+          },
+          {
+            "id": "10.05",
+            "text": "Fundo fixo, troco e sangrias"
+          },
+          {
+            "id": "10.06",
+            "text": "Fechamentos conferidos"
+          },
+          {
+            "id": "10.07",
+            "text": "Vouchers, reservas e antecipações"
+          },
+          {
+            "id": "10.08",
+            "text": "Refeições de colaboradores lançadas"
+          },
+          {
+            "id": "10.09",
+            "text": "Pendências financeiras acompanhadas"
+          }
+        ]
+      },
+      {
+        "id": "11",
+        "name": "Manutenção e infraestrutura",
+        "weight": 0.04,
+        "items": [
+          {
+            "id": "11.01",
+            "text": "Equipamentos de cozinha e bar"
+          },
+          {
+            "id": "11.02",
+            "text": "Refrigeração, climatização e exaustão"
+          },
+          {
+            "id": "11.03",
+            "text": "Instalações hidráulicas, elétricas e gás"
+          },
+          {
+            "id": "11.04",
+            "text": "Pisos, paredes e mobiliário"
+          },
+          {
+            "id": "11.05",
+            "text": "Internet, impressoras e PDVs"
+          },
+          {
+            "id": "11.06",
+            "text": "Chamados abertos"
+          },
+          {
+            "id": "11.07",
+            "text": "Prazos acompanhados"
+          },
+          {
+            "id": "11.08",
+            "text": "Contingência para equipamentos críticos"
+          }
+        ]
+      },
+      {
+        "id": "12",
+        "name": "Segurança e conformidade",
+        "weight": 0.08,
+        "items": [
+          {
+            "id": "12.01",
+            "text": "Saídas de emergência livres"
+          },
+          {
+            "id": "12.02",
+            "text": "Equipamentos de combate a incêndio em condições aparentes"
+          },
+          {
+            "id": "12.03",
+            "text": "Ausência de riscos elétricos, estruturais ou gás"
+          },
+          {
+            "id": "12.04",
+            "text": "Controle de pragas e higienização"
+          },
+          {
+            "id": "12.05",
+            "text": "Documentação e vencimentos"
+          },
+          {
+            "id": "12.06",
+            "text": "Procedimentos de emergência conhecidos"
+          },
+          {
+            "id": "12.07",
+            "text": "Capacidade e segurança do público"
+          }
+        ]
+      },
+      {
+        "id": "13",
+        "name": "Gestão e liderança",
+        "weight": 0.15,
+        "items": [
+          {
+            "id": "13.01",
+            "text": "Presença e atuação do gerente"
+          },
+          {
+            "id": "13.02",
+            "text": "Conhecimento de problemas e prioridades"
+          },
+          {
+            "id": "13.03",
+            "text": "Antecipação e resolução"
+          },
+          {
+            "id": "13.04",
+            "text": "Responsabilidades distribuídas"
+          },
+          {
+            "id": "13.05",
+            "text": "Comunicação entre setores"
+          },
+          {
+            "id": "13.06",
+            "text": "Indicadores acompanhados"
+          },
+          {
+            "id": "13.07",
+            "text": "Desenvolvimento da equipe"
+          },
+          {
+            "id": "13.08",
+            "text": "Procedimentos corporativos cumpridos"
+          },
+          {
+            "id": "13.09",
+            "text": "Planos anteriores cumpridos"
+          },
+          {
+            "id": "13.10",
+            "text": "Autonomia operacional"
+          }
+        ]
+      },
+      {
+        "id": "14",
+        "name": "Eventos e Operações Especiais",
+        "weight": 0.0,
+        "items": [
+          {
+            "id": "14.01",
+            "text": "Agenda de eventos acompanhada"
+          },
+          {
+            "id": "14.02",
+            "text": "Alinhamento Comercial, Eventos e Operação"
+          },
+          {
+            "id": "14.03",
+            "text": "Escopo contratado conhecido"
+          },
+          {
+            "id": "14.04",
+            "text": "Montagem conforme layout"
+          },
+          {
+            "id": "14.05",
+            "text": "Equipe, segurança e extras dimensionados"
+          },
+          {
+            "id": "14.06",
+            "text": "Ingressos, lounges, reservas e cortesias"
+          },
+          {
+            "id": "14.07",
+            "text": "Abastecimento planejado"
+          },
+          {
+            "id": "14.08",
+            "text": "Equipamentos e estrutura disponíveis"
+          },
+          {
+            "id": "14.09",
+            "text": "Acesso, capacidade e fluxo"
+          },
+          {
+            "id": "14.10",
+            "text": "Cronograma cumprido"
+          },
+          {
+            "id": "14.11",
+            "text": "Abertura e encerramento"
+          },
+          {
+            "id": "14.12",
+            "text": "Ocorrências e contingências"
+          },
+          {
+            "id": "14.13",
+            "text": "Consumos e adicionais conferidos"
+          },
+          {
+            "id": "14.14",
+            "text": "Fechamento operacional e financeiro"
+          }
+        ]
+      }
+    ],
+    "samples": [
+      "Garçons: itens 85/86",
+      "Meta semanal",
+      "Três produtos do estoque",
+      "Saída de prato",
+      "Preparação de drink",
+      "Três comandas",
+      "Desconto ou cortesia",
+      "Atendimento de mesa",
+      "Equipe versus escala",
+      "Manutenção",
+      "Pendência anterior"
+    ]
+  },
+  "support": {
+    "pillars": [
+      {
+        "id": "01",
+        "name": "Cozinha de produção",
+        "weight": 0.18,
+        "items": [
+          {
+            "id": "01.01",
+            "text": "Programação diária"
+          },
+          {
+            "id": "01.02",
+            "text": "Demandas das casas atendidas"
+          },
+          {
+            "id": "01.03",
+            "text": "Fichas técnicas"
+          },
+          {
+            "id": "01.04",
+            "text": "Porções, pesos e rendimentos"
+          },
+          {
+            "id": "01.05",
+            "text": "Produção, perdas e desperdícios"
+          },
+          {
+            "id": "01.06",
+            "text": "Identificação, etiquetas e validade"
+          },
+          {
+            "id": "01.07",
+            "text": "Resfriamento e acondicionamento"
+          },
+          {
+            "id": "01.08",
+            "text": "Higienização de bancadas e equipamentos"
+          },
+          {
+            "id": "01.09",
+            "text": "Prevenção de contaminação cruzada"
+          },
+          {
+            "id": "01.10",
+            "text": "Expedição controlada"
+          }
+        ]
+      },
+      {
+        "id": "02",
+        "name": "Estoque seco",
+        "weight": 0.12,
+        "items": [
+          {
+            "id": "02.01",
+            "text": "Organização por categoria"
+          },
+          {
+            "id": "02.02",
+            "text": "Identificação e endereçamento"
+          },
+          {
+            "id": "02.03",
+            "text": "Armazenamento fora do piso"
+          },
+          {
+            "id": "02.04",
+            "text": "Validade e PVPS"
+          },
+          {
+            "id": "02.05",
+            "text": "Produtos avariados ou vencidos segregados"
+          },
+          {
+            "id": "02.06",
+            "text": "Controle de acesso"
+          },
+          {
+            "id": "02.07",
+            "text": "Conferência física versus sistema"
+          },
+          {
+            "id": "02.08",
+            "text": "Entradas, saídas e transferências"
+          },
+          {
+            "id": "02.09",
+            "text": "Contagens e inventários"
+          },
+          {
+            "id": "02.10",
+            "text": "Níveis e previsão de abastecimento"
+          }
+        ]
+      },
+      {
+        "id": "03",
+        "name": "Câmaras refrigeradas e congeladas",
+        "weight": 0.15,
+        "items": [
+          {
+            "id": "03.01",
+            "text": "Temperaturas adequadas"
+          },
+          {
+            "id": "03.02",
+            "text": "Registros de temperatura"
+          },
+          {
+            "id": "03.03",
+            "text": "Organização por categoria"
+          },
+          {
+            "id": "03.04",
+            "text": "Identificação, validade e rastreabilidade"
+          },
+          {
+            "id": "03.05",
+            "text": "Acondicionamento"
+          },
+          {
+            "id": "03.06",
+            "text": "Separação de crus e preparados"
+          },
+          {
+            "id": "03.07",
+            "text": "Limpeza de pisos, paredes e evaporadores"
+          },
+          {
+            "id": "03.08",
+            "text": "Portas, borrachas e vedação"
+          },
+          {
+            "id": "03.09",
+            "text": "Ausência de vazamentos e gelo excessivo"
+          },
+          {
+            "id": "03.10",
+            "text": "Contingência em caso de falha"
+          }
+        ]
+      },
+      {
+        "id": "04",
+        "name": "Recebimento, expedição e abastecimento",
+        "weight": 0.12,
+        "items": [
+          {
+            "id": "04.01",
+            "text": "Conferência quantitativa e qualitativa"
+          },
+          {
+            "id": "04.02",
+            "text": "Marcas aprovadas"
+          },
+          {
+            "id": "04.03",
+            "text": "Temperatura no recebimento e expedição"
+          },
+          {
+            "id": "04.04",
+            "text": "Divergências e devoluções"
+          },
+          {
+            "id": "04.05",
+            "text": "Mercadorias separadas por casa"
+          },
+          {
+            "id": "04.06",
+            "text": "Calendário de entregas"
+          },
+          {
+            "id": "04.07",
+            "text": "Transferências no sistema"
+          },
+          {
+            "id": "04.08",
+            "text": "Higiene e transporte"
+          },
+          {
+            "id": "04.09",
+            "text": "Rupturas e demandas pendentes"
+          }
+        ]
+      },
+      {
+        "id": "05",
+        "name": "Refeitório dos colaboradores",
+        "weight": 0.1,
+        "items": [
+          {
+            "id": "05.01",
+            "text": "Limpeza e conservação"
+          },
+          {
+            "id": "05.02",
+            "text": "Mesas e cadeiras organizadas"
+          },
+          {
+            "id": "05.03",
+            "text": "Horários de refeições"
+          },
+          {
+            "id": "05.04",
+            "text": "Cardápio cumprido"
+          },
+          {
+            "id": "05.05",
+            "text": "Qualidade, apresentação e temperatura"
+          },
+          {
+            "id": "05.06",
+            "text": "Quantidade adequada"
+          },
+          {
+            "id": "05.07",
+            "text": "Água potável e utensílios"
+          },
+          {
+            "id": "05.08",
+            "text": "Refeições lançadas por empresa"
+          },
+          {
+            "id": "05.09",
+            "text": "Sobras e desperdícios"
+          },
+          {
+            "id": "05.10",
+            "text": "Higienização após períodos"
+          }
+        ]
+      },
+      {
+        "id": "06",
+        "name": "Vestiários e sanitários",
+        "weight": 0.08,
+        "items": [
+          {
+            "id": "06.01",
+            "text": "Limpeza e higiene"
+          },
+          {
+            "id": "06.02",
+            "text": "Armários organizados e conservados"
+          },
+          {
+            "id": "06.03",
+            "text": "Papel, sabonete e insumos"
+          },
+          {
+            "id": "06.04",
+            "text": "Vasos, torneiras e chuveiros funcionando"
+          },
+          {
+            "id": "06.05",
+            "text": "Ventilação e iluminação"
+          },
+          {
+            "id": "06.06",
+            "text": "Ausência de infiltrações, vazamentos e odores"
+          },
+          {
+            "id": "06.07",
+            "text": "Capacidade adequada"
+          },
+          {
+            "id": "06.08",
+            "text": "Pertences e uniformes separados"
+          },
+          {
+            "id": "06.09",
+            "text": "Rotina de limpeza"
+          }
+        ]
+      },
+      {
+        "id": "07",
+        "name": "Headcount, escala e equipe",
+        "weight": 0.07,
+        "items": [
+          {
+            "id": "07.01",
+            "text": "HC aprovado versus disponível"
+          },
+          {
+            "id": "07.02",
+            "text": "Escalados versus presentes"
+          },
+          {
+            "id": "07.03",
+            "text": "Distribuição por setor"
+          },
+          {
+            "id": "07.04",
+            "text": "Horários, intervalos e folgas"
+          },
+          {
+            "id": "07.05",
+            "text": "Uniformização, higiene e EPIs"
+          },
+          {
+            "id": "07.06",
+            "text": "Produtividade"
+          },
+          {
+            "id": "07.07",
+            "text": "Demandas e prioridades"
+          },
+          {
+            "id": "07.08",
+            "text": "Procedimentos conhecidos"
+          }
+        ]
+      },
+      {
+        "id": "08",
+        "name": "Manutenção e infraestrutura",
+        "weight": 0.05,
+        "items": [
+          {
+            "id": "08.01",
+            "text": "Equipamentos de produção"
+          },
+          {
+            "id": "08.02",
+            "text": "Câmaras e refrigeradores"
+          },
+          {
+            "id": "08.03",
+            "text": "Instalações elétricas, hidráulicas e gás"
+          },
+          {
+            "id": "08.04",
+            "text": "Exaustão e ventilação"
+          },
+          {
+            "id": "08.05",
+            "text": "Pisos, paredes e tetos"
+          },
+          {
+            "id": "08.06",
+            "text": "Ralos e drenagem"
+          },
+          {
+            "id": "08.07",
+            "text": "Chamados acompanhados"
+          },
+          {
+            "id": "08.08",
+            "text": "Preventivas cumpridas"
+          },
+          {
+            "id": "08.09",
+            "text": "Ferramentas organizadas"
+          }
+        ]
+      },
+      {
+        "id": "09",
+        "name": "Segurança e conformidade",
+        "weight": 0.08,
+        "items": [
+          {
+            "id": "09.01",
+            "text": "Controle de pragas"
+          },
+          {
+            "id": "09.02",
+            "text": "Produtos químicos armazenados"
+          },
+          {
+            "id": "09.03",
+            "text": "Resíduos e descarte"
+          },
+          {
+            "id": "09.04",
+            "text": "Combate a incêndio"
+          },
+          {
+            "id": "09.05",
+            "text": "Saídas de emergência livres"
+          },
+          {
+            "id": "09.06",
+            "text": "EPIs adequados"
+          },
+          {
+            "id": "09.07",
+            "text": "Documentos e controles obrigatórios"
+          },
+          {
+            "id": "09.08",
+            "text": "Ausência de riscos sanitários e ocupacionais"
+          }
+        ]
+      },
+      {
+        "id": "10",
+        "name": "Gestão e liderança",
+        "weight": 0.05,
+        "items": [
+          {
+            "id": "10.01",
+            "text": "Demandas das operações conhecidas"
+          },
+          {
+            "id": "10.02",
+            "text": "Planejamento semanal"
+          },
+          {
+            "id": "10.03",
+            "text": "Prazos de produção e abastecimento"
+          },
+          {
+            "id": "10.04",
+            "text": "Comunicação entre setores"
+          },
+          {
+            "id": "10.05",
+            "text": "Perdas e desperdícios acompanhados"
+          },
+          {
+            "id": "10.06",
+            "text": "Procedimentos corporativos"
+          },
+          {
+            "id": "10.07",
+            "text": "Reclamações das casas tratadas"
+          },
+          {
+            "id": "10.08",
+            "text": "Planos anteriores cumpridos"
+          },
+          {
+            "id": "10.09",
+            "text": "Antecipação e resolução"
+          }
+        ]
+      }
+    ],
+    "samples": [
+      "Cinco produtos estoque seco",
+      "Cinco produtos câmaras",
+      "Temperaturas das câmaras",
+      "Produção e ficha técnica",
+      "Transferência",
+      "Demanda de produção",
+      "Refeição",
+      "Lançamento de refeições",
+      "Vestiários",
+      "Pendência anterior"
+    ]
+  }
+}
