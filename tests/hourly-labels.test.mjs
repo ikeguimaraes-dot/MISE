@@ -4,7 +4,7 @@ import React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTs } from './helpers/load-ts.mjs'
-const rules=loadTs('src/lib/shelf-life.ts')
+const rules=loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: 'MAZA' })
 const expiry=loadTs('src/lib/label-expiry.ts',{'@/lib/shelf-life':rules})
 const business=loadTs('src/lib/business-registration.ts')
 const products=loadTs('src/lib/product-registration.ts',{'@/lib/shelf-life':rules,'@/lib/business-registration':business})
@@ -34,7 +34,7 @@ test('datas manuais e ampliação só para admin; fornecedor limita; prazos inv�
 function creation(role='admin'){
  let saved
  const db={schema(){return this},from(table){return table==='ingredients'?{select(){return this},eq(){return this},maybeSingle:async()=>({data:{sif:'1234'}})}:{insert(body){saved=body;return this},select(){return this},single:async()=>({data:{id}})}}}
- const api=loadTs('src/app/api/labels/route.ts',{'next/server':json,'@/lib/supabase/server':{createServiceClient:()=>db},'@/lib/session':{getMiseSession:async()=>role?{role,employeeId:actorId}:null},'@/lib/label-expiry':expiry,'@/lib/shelf-life-server':{resolveShelfLifeRule:async()=>({prazo_horas:72})}})
+ const api=loadTs('src/app/api/labels/route.ts',{'next/server':json,'@/lib/supabase/server':{createServiceClient:()=>db},'@/lib/session':{getMiseSession:async()=>role?{role,employeeId:actorId}:null},'@/lib/label-expiry':expiry,'@/lib/shelf-life': rules, '@/lib/shelf-life-server':{resolveShelfLifeRule:async()=>({prazo_horas:72})}})
  return{post:body=>api.POST({json:async()=>body}),saved:()=>saved}
 }
 const payload={nome:'Produto',data_manipulacao:'2026-11-17T10:15',metodo_conservacao:'Refrigerado até 4°C',ingredient_id:id,prazo_horas:8,sif:'INJETADO',selo:null,validade:'2030-01-01',validade_alterada_por:'injected'}

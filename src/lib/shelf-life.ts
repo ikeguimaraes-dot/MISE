@@ -52,6 +52,23 @@ export type ShelfLifeRule = {
   reference: string
 }
 
+// O projeto padrão KPH atende todas as unidades do grupo Meet. Outros
+// workspaces, como Maza, preservam suas próprias regras.
+export const MEET_POLICY_ENABLED = ['KPH', 'MEET', 'MEET & EAT'].includes(
+  process.env.NEXT_PUBLIC_MISE_WORKSPACE_BADGE?.trim().toUpperCase() || 'KPH',
+)
+
+// Exceção operacional de todas as unidades do grupo Meet; não representa um prazo da CVS.
+export function getMeetShelfLifeRule(category: string | null | undefined, method: string, savedHours?: number | null): ShelfLifeRule {
+  const conservation = CONSERVATION_METHODS.find(item => item.value === method)
+  if (!conservation) throw new Error('Selecione um método de conservação válido.')
+  if (method === 'Temperatura ambiente') return { prazo_horas: 720, source: 'operational', reference: 'Regra operacional Meet · temperatura ambiente · 30 dias' }
+  const food = FOOD_CATEGORIES.find(item => item.value === category)
+  const hours = savedHours ?? ('hours' in conservation ? conservation.hours : food?.hours)
+  if (hours == null || !Number.isFinite(hours) || hours <= 0) throw new Error('Defina o prazo de validade deste produto no cadastro.')
+  return { prazo_horas: hours, source: 'operational', reference: 'Regra operacional Meet · conservação de livre escolha' }
+}
+
 export function getDefaultConservationMethod(category: string | null | undefined): string {
   if (category === 'congelados_30_dias' && MAZA_FROZEN_ENABLED) return 'Congelado -18°C'
   if (category === 'shari') return 'Temperatura ambiente'

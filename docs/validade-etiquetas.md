@@ -82,3 +82,10 @@ A categoria foi solicitada para sorvetes, salmão, atum, lagostim, lula, lagosta
 A migração em `supabase/tenant-migrations/maza/20261122211933_maza_frozen_thirty_days.sql` foi aplicada e verificada em 22/11/2026 e amplia apenas o CHECK de categorias no banco Maza (`dncqjezvndoxeqpklefy`). Ela fica fora das migrações globais para evitar aplicação acidental no KPH. A lista e a validação do app também excluem a categoria quando o workspace não é Maza. Não publicar este ajuste no projeto KPH como parte desta solicitação.
 
 Verificação: `node --test tests/maza-frozen.test.mjs` cobre isolamento entre perfis, validação do cadastro, limites térmicos, regras menores e fornecedor; `node --test tests/*.test.mjs` e build com as variáveis públicas do Maza verificam a integração.
+
+
+## Grupo Meet/KPH: conservação livre e ambiente por 30 dias — 10/12/2026
+
+Todas as unidades do workspace Meet/KPH permitem escolher o método de conservação na emissão. Temperatura ambiente recebe 720 horas (30 dias) em qualquer categoria, inclusive sem categoria, sem prazo do fabricante e com prazo anterior menor. A validade do fornecedor continua limitando o vencimento. Outros métodos usam o prazo salvo ou a duração da faixa/categoria disponível. A regra é operacional e aparece como tal na tela. Outros workspaces, como Maza, mantêm suas próprias regras.
+
+A publicação deve partir da versão de produção que inclui Avaliação Gestão HOS (`ffe3613`), preservando essa funcionalidade. O push anterior (`86507d4` na branch `feat/label-hours-sif`) gerou apenas uma prévia e não atualizou o domínio principal.

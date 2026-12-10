@@ -4,15 +4,15 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 
-function load(path, dependencies = {}) {
+function load(path, dependencies = {}, env = {}) {
   const exports = {}
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    exports, process: { env: {} }, Date, Number, Error, URL, Request,
+    exports, process: { env }, Date, Number, Error, URL, Request,
     require(name) { if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`); return dependencies[name] },
   })
   return exports
 }
-const rules = load('src/lib/shelf-life.ts')
+const rules = load('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: 'MAZA' })
 const expiry = load('src/lib/label-expiry.ts', { '@/lib/shelf-life': rules })
 
 test('categoria seleciona automaticamente uma refrigeração compatível e calculável', () => {

@@ -4,7 +4,7 @@ import React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTs } from './helpers/load-ts.mjs'
-const rules = loadTs('src/lib/shelf-life.ts')
+const rules = loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: 'MAZA' })
 const expiry = loadTs('src/lib/label-expiry.ts', { '@/lib/shelf-life': rules })
 const business = loadTs('src/lib/business-registration.ts')
 const products = loadTs('src/lib/product-registration.ts', { '@/lib/shelf-life': rules, '@/lib/business-registration': business })
@@ -12,7 +12,7 @@ const id = '11111111-1111-4111-8111-111111111111'
 const json = { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } }
 const standard = { nome: 'Shari', categoria: 'shari', categoria_anvisa: 'shari', metodo_conservacao: 'Temperatura ambiente', prazo_validade_horas: 8, lote: 'L123', marca: 'Marca', sif: '1234', group_id: id, unidade_padrao: 'kg', ativo: true }
 
-function harness({ role = 'cozinheiro', product = standard } = {}) {
+function harness({ role = 'cozinheiro', product = standard, badge = 'MAZA' } = {}) {
   let saved
   const db = { schema() { return this }, from(table) {
     return { select() { return this }, eq() { return this },
@@ -21,8 +21,9 @@ function harness({ role = 'cozinheiro', product = standard } = {}) {
       single: async () => ({ data: { id } }),
     }
   } }
-  const server = loadTs('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': rules, '@/lib/supabase/server': { createServiceClient: () => db } })
-  const deps = { 'next/server': json, '@/lib/supabase/server': { createServiceClient: () => db }, '@/lib/session': { getMiseSession: async () => ({ role, employeeId: id }), requireMiseRole: async () => ({ role }) }, '@/lib/label-expiry': expiry, '@/lib/shelf-life-server': server, '@/lib/business-registration': business, '@/lib/product-registration': products }
+  const workspaceRules = loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: badge })
+  const server = loadTs('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': workspaceRules, '@/lib/supabase/server': { createServiceClient: () => db } })
+  const deps = { 'next/server': json, '@/lib/supabase/server': { createServiceClient: () => db }, '@/lib/session': { getMiseSession: async () => ({ role, employeeId: id }), requireMiseRole: async () => ({ role }) }, '@/lib/label-expiry': expiry, '@/lib/shelf-life': workspaceRules, '@/lib/shelf-life-server': server, '@/lib/business-registration': business, '@/lib/product-registration': products }
   const api = loadTs('src/app/api/labels/route.ts', deps)
   const catalog = loadTs('src/lib/product-registration-server.ts', deps)
   return { post: data => api.POST({ json: async () => ({ ingredient_id: id, unit_id: id, tipo: 'ingrediente', ...data }) }), save: data => catalog.saveProduct({ json: async () => data }, id), saved: () => saved, server }
@@ -109,4 +110,48 @@ test('emissão do funcionário mostra conservação bloqueada e manipulação au
   assert.doesNotMatch(html, /id="label-duration-hours"/)
   assert.doesNotMatch(html, /id="label-manual-expiry"/)
   assert.match(html, /value="L123"/)
+})
+
+
+test('grupo Meet emite e prepara impressão em ambiente por 30 dias, sem prazo do fabricante', () => {
+  const meet = loadTs('src/lib/shelf-life.ts')
+  assert.equal(meet.MEET_POLICY_ENABLED, true)
+  assert.equal(rules.MEET_POLICY_ENABLED, false)
+  for (const category of [null, ...meet.FOOD_CATEGORIES.map(item => item.value)]) {
+    assert.equal(meet.getMeetShelfLifeRule(category, 'Temperatura ambiente', 8).prazo_horas, 720)
+  }
+})
+
+test('todos os perfis e unidades do Meet geram ambiente por 720h e fornecedor continua limitando', async () => {
+  for (const role of ['admin', 'gerente', 'cozinheiro']) {
+    for (const unit_id of [id, '22222222-2222-4222-8222-222222222222']) {
+      for (const categoria_anvisa of [null, 'temperos_especiarias_secos', 'pescado_cru']) {
+        const app = harness({ role, badge: 'KPH', product: { ...standard, categoria_anvisa, metodo_conservacao: 'Refrigerado até 2°C', prazo_validade_horas: 8 } })
+        assert.equal((await app.post({ unit_id, metodo_conservacao: 'Temperatura ambiente' })).status, 200)
+        assert.equal(app.saved().metodo_conservacao, 'Temperatura ambiente')
+        assert.equal(new Date(app.saved().validade) - new Date(app.saved().data_manipulacao), 720 * 3600000)
+      }
+    }
+  }
+  const supplier = new Date(Date.now() + 5 * 86400000).toISOString()
+  const app = harness({ badge: 'KPH', product: { ...standard, metodo_conservacao: null } })
+  assert.equal((await app.post({ metodo_conservacao: 'Temperatura ambiente', validade_fornecedor: supplier })).status, 200)
+  assert.equal(app.saved().validade, supplier)
+  assert.equal((await app.post({ metodo_conservacao: 'inventado' })).status, 422)
+})
+
+test('tela Meet deixa conservação livre e remove exigência do fabricante mesmo antes de escolher a unidade', async () => {
+  const meet = loadTs('src/lib/shelf-life.ts')
+  const icons = await import('lucide-react')
+  const { LabelForm } = loadTs('src/app/(dashboard)/etiquetas/_components/label-form.tsx', {
+    react: React, 'react/jsx-runtime': jsx, 'lucide-react': icons,
+    '@/lib/label-expiry': expiry, '@/lib/shelf-life': meet,
+    '@/lib/etiqueta-tspl': {}, '@/components/ui/date-picker': { DatePicker: () => null },
+  })
+  for (const isAdmin of [true, false]) {
+    const html = renderToStaticMarkup(React.createElement(LabelForm, { isAdmin, ingredients: [{ ...standard, id, nome: 'TEMPERO PAPRICA DEFUMADA - KG', categoria_anvisa: 'temperos_especiarias_secos', prazo_validade_horas: null }], initialProductId: id, menuItems: [], responsaveis: [], units: [{ id, name: 'Match Point' }] }))
+    assert.match(html, /Grupo Meet: escolha livre/)
+    assert.doesNotMatch(html, /<select disabled="" id="label-conservation-method"/)
+    assert.doesNotMatch(html, /Informe o prazo após abertura indicado pelo fabricante/)
+  }
 })

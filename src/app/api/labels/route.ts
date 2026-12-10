@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { resolveShelfLifeRule, type ProductShelfLifeSettings } from '@/lib/shelf-life-server'
+import { MEET_POLICY_ENABLED } from '@/lib/shelf-life'
 import { getMiseSession } from '@/lib/session'
 import { requestedLabelExpiry, saoPauloIso } from '@/lib/label-expiry'
 
@@ -23,9 +24,9 @@ export async function POST(request: Request) {
     if (input.ingredient_id) {
       const product = await supabase.from('ingredients').select('nome, sif, marca, lote, categoria_anvisa, metodo_conservacao, prazo_validade_horas').eq('id', input.ingredient_id).eq('ativo', true).maybeSingle()
       if (product.error || !product.data) throw new Error('Não foi possível consultar o produto.')
-      if (actor.role !== 'admin' && !product.data.metodo_conservacao) throw new Error('Peça a um administrador para padronizar a conservação e a validade no cadastro do produto.')
+      if (!MEET_POLICY_ENABLED && actor.role !== 'admin' && !product.data.metodo_conservacao) throw new Error('Peça a um administrador para padronizar a conservação e a validade no cadastro do produto.')
       productSettings = product.data
-      input.metodo_conservacao = product.data.metodo_conservacao || input.metodo_conservacao
+      input.metodo_conservacao = MEET_POLICY_ENABLED ? input.metodo_conservacao : product.data.metodo_conservacao || input.metodo_conservacao
       input.categoria_anvisa = product.data.categoria_anvisa || (actor.role === 'admin' ? input.categoria_anvisa : null)
       input.prazo_fabricante_horas = product.data.prazo_validade_horas ?? (actor.role === 'admin' ? input.prazo_fabricante_horas : null)
       body.nome = product.data.nome
