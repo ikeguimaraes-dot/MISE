@@ -6,21 +6,21 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTs } from './helpers/load-ts.mjs'
 const id = n => `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`
 const business = loadTs('src/lib/business-registration.ts')
-const rules = loadTs('src/lib/shelf-life.ts')
+const rules = loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: 'MAZA' })
 const expiry = loadTs('src/lib/label-expiry.ts', { '@/lib/shelf-life': rules })
 const cart = { MAX_CART_COPIES: 500, MAX_CART_ITEMS: 50 }
 const model = loadTs('src/lib/group-labels.ts', { '@/lib/business-registration': business, '@/lib/label-print-cart': cart, '@/lib/label-expiry': expiry })
 const input = { group_id: id(1), unit_id: id(2), responsavel_id: id(3), items: [{ id: id(10), ingredient_id: id(20), quantidade: 2 }, { id: id(11), ingredient_id: id(21), quantidade: 3 }] }
 const product = n => ({ id: id(n), nome: `Produto ${n}`, marca: 'Marca salva', lote: 'Lote salvo', sif: '1234', categoria_anvisa: 'farinhas_feculas', metodo_conservacao: 'Temperatura ambiente', prazo_validade_horas: null })
 
-function harness({ role = 'cozinheiro', products = [product(20), product(21)], badResponsible = false, dbFailure = false, insertFailure = false, ruleFailure = false } = {}) {
+function harness({ role = 'cozinheiro', products = [product(20), product(21)], badResponsible = false, dbFailure = false, insertFailure = false, ruleFailure = false, unitName = 'Match Point', workspaceBadge = 'MAZA' } = {}) {
   const rows = []
   let writes = 0, calls = 0
   const db = { schema() { return this }, from(table) {
     let inserted, requestedIds
     const query = { select(fields) { if (table === 'labels' && fields.includes('ingredients(')) throw new Error('PGRST200: relação entre schemas indisponível'); return this }, eq() { return this }, in(key, ids) { requestedIds = ids; return this },
       insert(values) { inserted = values; return this },
-      async maybeSingle() { return { data: table === 'responsaveis' ? { id: id(3), nome: 'Ana salva', responsavel_unidades: badResponsible ? [] : [{ unit_id: id(2) }] } : { id: id(1) }, error: dbFailure ? {} : null } },
+      async maybeSingle() { return { data: table === 'responsaveis' ? { id: id(3), nome: 'Ana salva', responsavel_unidades: badResponsible ? [] : [{ unit_id: id(2) }] } : { id: id(1), ...(table === 'units' ? { name: unitName } : {}) }, error: dbFailure ? {} : null } },
       then(resolve) {
         if (inserted) { writes++; if (!insertFailure) rows.push(...inserted) }
         const data = table === 'ingredients' ? products.filter(product => requestedIds.includes(product.id)) : rows.filter(row => requestedIds?.includes(row.id) || inserted)
@@ -33,8 +33,8 @@ function harness({ role = 'cozinheiro', products = [product(20), product(21)], b
     'next/server': { NextResponse: { json: (body, init) => ({ body, status: init.status }) } },
     '@/lib/session': { getMiseSession: async () => role ? { role, employeeId: id(4) } : null },
     '@/lib/supabase/server': { createServiceClient: () => { calls++; return db } },
-    '@/lib/shelf-life-server': { resolveShelfLifeRule: async ({ productSettings }) => { if (ruleFailure) throw new Error('Regra indisponível'); return rules.getShelfLifeRule(productSettings.categoria_anvisa, productSettings.metodo_conservacao, productSettings.prazo_validade_horas, productSettings.prazo_validade_horas) } },
-    '@/lib/shelf-life': rules, '@/lib/group-labels': model, '@/lib/label-expiry': expiry,
+    '@/lib/shelf-life-server': { resolveShelfLifeRule: async ({ productSettings, meetUnit }) => { if (ruleFailure) throw new Error('Regra indisponível'); if (meetUnit) return rules.getMeetShelfLifeRule(productSettings.categoria_anvisa, productSettings.metodo_conservacao, productSettings.prazo_validade_horas); return rules.getShelfLifeRule(productSettings.categoria_anvisa, productSettings.metodo_conservacao, productSettings.prazo_validade_horas, productSettings.prazo_validade_horas) } },
+    '@/lib/shelf-life': { ...rules, MEET_POLICY_ENABLED: workspaceBadge === 'KPH' }, '@/lib/group-labels': model, '@/lib/label-expiry': expiry,
   })
   return { post: (body = input) => api.POST({ json: async () => body }), rows, writes: () => writes, calls: () => calls }
 }
@@ -140,4 +140,15 @@ test('grupo consulta categoria separadamente e mantém horário do Shari inclusi
   assert.equal(retry.body.recovered, true)
   assert.equal(retry.body.labels[0].expiryFormat, 'datetime')
   assert.equal(app.writes(), 1)
+})
+
+
+test('grupo no Meet imprime ambiente por 30 dias para categorias antes bloqueadas', async () => {
+  const products = [product(20), product(21)].map(item => ({ ...item, categoria_anvisa: 'pescado_cru', prazo_validade_horas: 8 }))
+  const app = harness({ workspaceBadge: 'KPH', unitName: 'Match Point', products })
+  assert.equal((await app.post()).status, 201)
+  for (const row of app.rows) assert.equal(new Date(row.validade) - new Date(row.data_manipulacao), 720 * 3600000)
+  const other = harness({ workspaceBadge: 'MAZA', unitName: 'Meet & Eat', products })
+  assert.equal((await other.post()).status, 422)
+  assert.equal(other.writes(), 0)
 })

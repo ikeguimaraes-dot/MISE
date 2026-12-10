@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { Printer, Tag } from 'lucide-react'
-import { calculateExpiry, expiryToLocalInput, getProductShelfLifeRule } from '@/lib/shelf-life'
+import { calculateExpiry, expiryToLocalInput, getProductShelfLifeRule, getMeetShelfLifeRule, MEET_POLICY_ENABLED } from '@/lib/shelf-life'
 import { batchBluetoothUrl, batchPrintHtml, MAX_CART_COPIES, MAX_CART_ITEMS, type PrintableLabel } from '@/lib/label-print-cart'
 import { changeGroupManipulation, validateGroupLabelRequest, type GroupLabelRequest } from '@/lib/group-labels'
 
@@ -13,6 +13,10 @@ type Responsible = { id: string; nome: string; unit_ids: string[] }
 export function GroupLabelForm({ groupId, employeeId, products, units, responsaveis, isAdmin = false }: { groupId: string; employeeId: string; products: Product[]; units: { id: string; name: string }[]; responsaveis: Responsible[]; isAdmin?: boolean }) {
   const [selected, setSelected] = useState<Record<string, string>>({})
   const [unit, setUnit] = useState('')
+  const meetUnit = MEET_POLICY_ENABLED
+  function productRule(product: Product) {
+    return meetUnit ? getMeetShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao || '', product.prazo_validade_horas) : getProductShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao || '', product.prazo_validade_horas, product.prazo_validade_horas)
+  }
   const [responsible, setResponsible] = useState('')
   const [mode, setMode] = useState<'bluetooth' | 'browser'>('bluetooth')
   const [ready, setReady] = useState(false)
@@ -47,9 +51,9 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
   const unitResponsibles = responsaveis.filter(person => person.unit_ids.includes(unit))
   const configuration = Object.fromEntries(products.map(product => {
     try {
-      if (product.erro_validade) throw new Error(product.erro_validade)
+      if (!meetUnit && product.erro_validade) throw new Error(product.erro_validade)
       if (!product.metodo_conservacao) throw new Error('Conservação pendente')
-      getProductShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao, product.prazo_validade_horas, product.prazo_validade_horas)
+      productRule(product)
       return [product.id, '']
     } catch { return [product.id, 'Conservação ou validade pendente no cadastro.'] }
   }))
@@ -155,15 +159,16 @@ export function GroupLabelForm({ groupId, employeeId, products, units, responsav
     <ul className="divide-y divide-edge overflow-hidden rounded-xl border border-edge bg-surface">{products.map(product => {
       const checked = product.id in selected
       const problem = problems[product.id] || configuration[product.id]
+      const displayHours = meetUnit && !problem ? productRule(product).prazo_horas : product.prazo_horas_calculado
       const manipulation = manipulations[product.id] ?? (referenceTime ? expiryToLocalInput(referenceTime) : '')
       let predictedExpiry = ''
       try {
-        const hours = product.prazo_horas_calculado ?? getProductShelfLifeRule(product.categoria_anvisa, product.metodo_conservacao || '', product.prazo_validade_horas, product.prazo_validade_horas).prazo_horas
+        const hours = meetUnit ? productRule(product).prazo_horas : product.prazo_horas_calculado ?? productRule(product).prazo_horas
         if (manipulation) predictedExpiry = expiryToLocalInput(calculateExpiry(manipulation, hours))
       } catch { /* Produtos sem padrão são indicados acima. */ }
       return <li key={product.id} className={`flex flex-wrap items-center gap-4 p-4 sm:p-5 ${checked ? 'bg-ember-soft/40' : ''}`}>
         <input id={`select-${product.id}`} aria-label={`Selecionar ${product.nome}`} type="checkbox" checked={checked} disabled={!ready || locked || busy || Boolean(configuration[product.id])} onChange={event => { setSelected(current => { const next = { ...current }; if (event.target.checked) next[product.id] = '1'; else delete next[product.id]; return next }); setError('') }} className="size-5 shrink-0 accent-ember" />
-        <div className="min-w-0 flex-1 basis-36"><label htmlFor={`select-${product.id}`} className="cursor-pointer font-medium text-ink">{product.nome}</label><p className="mt-1 text-xs text-ink-muted">{product.metodo_conservacao || 'Conservação pendente'}{product.prazo_horas_calculado ? ` · ${product.prazo_horas_calculado % 24 === 0 ? `${product.prazo_horas_calculado / 24} dia(s)` : `${product.prazo_horas_calculado}h`}` : ''}</p>{problem && <p className="mt-2 text-xs text-warn-bright">{problem}</p>}<Link href={`/etiquetas/nova?ingredient=${encodeURIComponent(product.id)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-ink-subtle underline"><Tag size={12} />Emitir individualmente</Link></div>
+        <div className="min-w-0 flex-1 basis-36"><label htmlFor={`select-${product.id}`} className="cursor-pointer font-medium text-ink">{product.nome}</label><p className="mt-1 text-xs text-ink-muted">{product.metodo_conservacao || 'Conservação pendente'}{displayHours ? ` · ${displayHours % 24 === 0 ? `${displayHours / 24} dia(s)` : `${displayHours}h`}` : ''}</p>{problem && <p className="mt-2 text-xs text-warn-bright">{problem}</p>}<Link href={`/etiquetas/nova?ingredient=${encodeURIComponent(product.id)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-ink-subtle underline"><Tag size={12} />Emitir individualmente</Link></div>
         <label className="text-xs text-ink-muted">Etiquetas<input aria-label={`Quantidade de etiquetas de ${product.nome}`} type="number" min={1} max={500} step={1} value={selected[product.id] ?? '1'} disabled={!checked || locked || busy} onChange={event => setSelected(current => ({ ...current, [product.id]: event.target.value }))} className="ml-3 w-20 rounded-lg border border-edge-strong bg-surface-raised px-3 py-2.5 text-sm text-ink disabled:opacity-40" /></label>
         {isAdmin && <div className="grid w-full gap-3 border-t border-edge pt-4 sm:grid-cols-2">
           <label className="text-xs text-ink-muted">Manipulação (admin)<input aria-label={`Data de manipulação de ${product.nome}`} type="datetime-local" value={manipulation} disabled={!checked || locked || busy} onChange={event => changeManipulation(product.id, event.target.value)} className="mt-2 block w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink disabled:opacity-40" /></label>

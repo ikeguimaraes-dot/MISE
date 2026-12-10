@@ -6,7 +6,7 @@ import { Printer, AlertTriangle, CheckCircle, Bluetooth, Minus, Plus, Trash2 } f
 import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
 import { DatePicker } from '@/components/ui/date-picker'
 import { AddLabelToCart, usePrintCart } from '@/components/labels/print-cart'
-import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, requiresManufacturerShelfLife, usesAmbientFallback, expiryToLocalInput, type ShelfLifeRule } from '@/lib/shelf-life'
+import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, requiresManufacturerShelfLife, usesAmbientFallback, MEET_POLICY_ENABLED, expiryToLocalInput, type ShelfLifeRule } from '@/lib/shelf-life'
 
 type Ingredient = { id: string; nome: string; categoria_anvisa: string | null; sif?: string | null; marca?: string | null; lote?: string | null; metodo_conservacao?: string | null; prazo_validade_horas?: number | null }
 type MenuItem = { id: string; nome: string }
@@ -83,19 +83,20 @@ export function LabelForm({
   const [tipo, setTipo] = useState<'ingrediente' | 'preparacao' | 'porcao'>('ingrediente')
   const [categoria, setCategoria] = useState(initialProduct?.categoria_anvisa ?? '')
   const [categoriaFromCadastro, setCategoriaFromCadastro] = useState(Boolean(initialProduct?.categoria_anvisa))
-  const faltaPadronizacao = !isAdmin && !selectedProduct?.metodo_conservacao
   const [prazoHoras, setPrazoHoras] = useState('')
   const [validadeManual, setValidadeManual] = useState('')
   const [pesoKg, setPesoKg] = useState('')
   const [selectedResponsavel, setSelectedResponsavel] = useState<string>('')
   const [empSearch, setEmpSearch] = useState('')
   const [selectedUnit, setSelectedUnit] = useState<string>('')
+  const meetUnit = MEET_POLICY_ENABLED
+  const faltaPadronizacao = !meetUnit && !isAdmin && !selectedProduct?.metodo_conservacao
   const [setor, setSetor] = useState('')
   const [lote, setLote] = useState(initialProduct?.lote ?? '')
   const [selo, setSelo] = useState<'Nenhum' | 'SIF' | 'SISP' | 'SIM'>(initialProduct?.sif ? 'SIF' : 'Nenhum')
   const [validadeFornecedor, setValidadeFornecedor] = useState('')
   const [metodo, setMetodo] = useState(() => initialProduct?.metodo_conservacao || getDefaultConservationMethod(initialProduct?.categoria_anvisa))
-  const exigePrazoFabricante = (categoria === 'bebidas' || requiresManufacturerShelfLife(categoria, metodo)) && !selectedProduct?.prazo_validade_horas
+  const exigePrazoFabricante = !meetUnit && (categoria === 'bebidas' || requiresManufacturerShelfLife(categoria, metodo)) && !selectedProduct?.prazo_validade_horas
   const [dataManual, setDataManual] = useState(false)
   const [dataManipulacao, setDataManipulacao] = useState(nowLocalISO)
   const [ruleResult, setRuleResult] = useState<{ key: string; rule?: ShelfLifeRule; error?: string } | null>(null)
@@ -150,10 +151,10 @@ export function LabelForm({
     return () => { cancelled = true }
   }, [selectedProduct, selectedUnit])
 
-  const ruleKey = JSON.stringify([selectedProduct?.id, categoria, metodo, exigePrazoFabricante ? prazoHoras : null])
+  const ruleKey = JSON.stringify([selectedUnit, selectedProduct?.id, categoria, metodo, exigePrazoFabricante ? prazoHoras : null])
   const currentRule = ruleResult?.key === ruleKey ? ruleResult : null
   const shelfRule = currentRule?.rule
-  const podeCalcularSemCategoria = usesAmbientFallback(categoria, metodo)
+  const podeCalcularSemCategoria = meetUnit || usesAmbientFallback(categoria, metodo)
   const loadingRule = Boolean(selectedProduct && (categoria || podeCalcularSemCategoria) && metodo && !currentRule)
   let validade = ''
   let validityError = currentRule?.error ?? ''
@@ -168,7 +169,7 @@ export function LabelForm({
   useEffect(() => {
     if (faltaPadronizacao || !selectedProduct || (!categoria && !podeCalcularSemCategoria) || !metodo) return
     const controller = new AbortController()
-    const params = new URLSearchParams({ metodo, categoria })
+    const params = new URLSearchParams({ metodo, categoria, unit_id: selectedUnit })
     if (exigePrazoFabricante) params.set('prazo_fabricante_horas', prazoHoras)
     if (selectedProduct.tipo === 'ingrediente') params.set('ingredient_id', selectedProduct.id)
     fetch(`/api/shelf-life-rule?${params}`, { signal: controller.signal })
@@ -180,7 +181,7 @@ export function LabelForm({
         if (!controller.signal.aborted) setRuleResult({ key: ruleKey, error: 'Falha ao consultar a validade. Selecione o método novamente para tentar.' })
       })
     return () => controller.abort()
-  }, [categoria, metodo, selectedProduct, ruleKey, exigePrazoFabricante, prazoHoras, podeCalcularSemCategoria, faltaPadronizacao])
+  }, [categoria, metodo, selectedProduct, ruleKey, exigePrazoFabricante, prazoHoras, podeCalcularSemCategoria, faltaPadronizacao, selectedUnit])
 
   useEffect(() => {
     if (!selectedUnit) { setPrintPoints([]); setPrintPointId(''); return }
@@ -432,7 +433,7 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
                 {selectedProduct.tipo === 'ingrediente' && !categoria && (
                   <div className="mt-1 flex items-center gap-1.5 text-xs text-warn">
                     <AlertTriangle className="h-3 w-3" />
-                    <span>{podeCalcularSemCategoria ? 'Sem categoria — validade automática de 168 horas em temperatura ambiente. ' : 'Sem categoria — '}<a href={`/cadastros/produtos/${selectedProduct.id}`} className="underline">preencher no cadastro</a></span>
+                    <span>{meetUnit ? 'Regra operacional Meet. ' : podeCalcularSemCategoria ? 'Sem categoria — validade automática de 168 horas em temperatura ambiente. ' : 'Sem categoria — '}<a href={`/cadastros/produtos/${selectedProduct.id}`} className="underline">preencher no cadastro</a></span>
                   </div>
                 )}
               </>
@@ -444,12 +445,12 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
           {/* Método de conservação */}
           <div>
             <label htmlFor="label-conservation-method" className="block text-xs font-medium text-ink-muted mb-1">Método de conservação *</label>
-            <select disabled={!isAdmin || Boolean(selectedProduct?.metodo_conservacao)} id="label-conservation-method" value={metodo} onChange={e => { setMetodo(e.target.value); setPrazoHoras(''); setValidadeManual(''); setRuleResult(null) }}
+            <select disabled={!meetUnit && (!isAdmin || Boolean(selectedProduct?.metodo_conservacao))} id="label-conservation-method" value={metodo} onChange={e => { setMetodo(e.target.value); setPrazoHoras(''); setValidadeManual(''); setRuleResult(null) }}
               className="w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink focus:outline-none">
               <option value="">Selecionar método</option>
               {METODOS.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
-            <p className="mt-1 text-xs text-ink-subtle">Conservação definida pela administração no cadastro do produto.</p>
+            <p className="mt-1 text-xs text-ink-subtle">{meetUnit ? 'Grupo Meet: escolha livre da conservação. Temperatura ambiente: 30 dias (1 mês).' : 'Conservação definida pela administração no cadastro do produto.'}</p>
             {isAdmin && selectedProduct?.tipo === 'ingrediente' && <a href={`/cadastros/produtos/${selectedProduct.id}`} className="mt-1 inline-block text-xs text-fresh-bright underline">Editar padrão no cadastro</a>}
           </div>
 

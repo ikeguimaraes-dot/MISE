@@ -106,7 +106,7 @@ test('POST recalcula validade no servidor e não persiste prazo manipulado nem c
     '@/lib/shelf-life': rules,
     '@/lib/label-expiry': expiry,
     '@/lib/session': { getMiseSession: async () => ({ role: 'admin', employeeId: 'employee' }) },
-    '@/lib/shelf-life-server': { resolveShelfLifeRule: async ({ method, category }) => rules.getShelfLifeRule(category, method) },
+    '@/lib/shelf-life-server': { resolveMeetLabelUnit: async () => false, resolveShelfLifeRule: async ({ method, category }) => rules.getShelfLifeRule(category, method) },
     'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
   })
   const payload = { categoria_anvisa: 'pescado_cozido', metodo_conservacao: 'Refrigerado até 2°C', data_manipulacao: '2026-11-13T13:00:00Z', validade: '2030-01-01T00:00:00Z' }
@@ -164,7 +164,7 @@ test('API recalcula farinha de amêndoa e remove prazo auxiliar antes de persist
     '@/lib/shelf-life': rules,
     '@/lib/label-expiry': expiry,
     '@/lib/session': { getMiseSession: async () => ({ role: 'admin', employeeId: 'employee' }) },
-    '@/lib/shelf-life-server': { resolveShelfLifeRule: async ({ method, category, manufacturerHours }) => rules.getShelfLifeRule(category, method, null, manufacturerHours) },
+    '@/lib/shelf-life-server': { resolveMeetLabelUnit: async () => false, resolveShelfLifeRule: async ({ method, category, manufacturerHours }) => rules.getShelfLifeRule(category, method, null, manufacturerHours) },
     'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
   })
   const payload = { categoria_anvisa: 'farinhas_feculas', prazo_fabricante_horas: 168, metodo_conservacao: 'Temperatura ambiente', data_manipulacao: '2026-11-13T13:00:00Z', validade_fornecedor: '2026-11-14', validade: '2030-01-01T00:00:00Z' }

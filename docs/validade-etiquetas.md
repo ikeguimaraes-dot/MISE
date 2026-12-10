@@ -124,3 +124,12 @@ Verificações: `node --test tests/*.test.mjs`, `npx tsc --noEmit --incremental 
 ### Correção de consulta em grupo e histórico — 03/12/2026
 
 Os logs reais do Supabase registraram `PGRST200` na tentativa de incluir `ingredient:ingredients(categoria_anvisa)` na consulta de `mise.labels`: essa relação entre schemas não está disponível na Data API deste projeto. Grupo, carrinho e histórico agora consultam os campos da etiqueta e as categorias em `public.ingredients` separadamente, associando por `ingredient_id`. A retomada preserva os IDs do lote; a falha observada ocorria antes do INSERT. A tela também foca e revela a mensagem de erro. Os testes simulam a indisponibilidade da relação e cobrem Shari com nome diferente, tanto na geração quanto na recuperação do lote e no carrinho.
+
+
+## Exceção operacional de todas as unidades do grupo Meet — 10/12/2026
+
+Na emissão individual, **todas as unidades do sistema do grupo Meet/KPH** permitem a todos os perfis escolher qualquer método de conservação da lista, inclusive quando o produto já possui método salvo ou ainda não tem conservação padronizada. A exceção é habilitada pela configuração do workspace (`NEXT_PUBLIC_MISE_WORKSPACE_BADGE` padrão/ausente ou `KPH`, `MEET`, `MEET & EAT`), e não pelo nome da unidade. O servidor confirma que a unidade selecionada está ativa. Nomes e sinalizadores enviados pelo cliente não habilitam a exceção em outros workspaces, como Maza.
+
+**Temperatura ambiente** recebe automaticamente **720 horas (30 dias, 1 mês operacional)** para qualquer categoria, inclusive produtos sem categoria e produtos com prazo anterior menor. A validade original do fornecedor, quando informada, continua limitando o vencimento. Os demais métodos usam o prazo cadastrado ou, na ausência dele, o prazo da faixa de congelamento/categoria, sem o bloqueio térmico entre categoria e método. Se nenhum prazo estiver disponível, o cadastro ainda precisa definir a duração. A interface identifica a regra como operacional Meet.
+
+A geração em grupo também usa 30 dias para os produtos cadastrados em temperatura ambiente em todas as unidades do grupo Meet. Para trocar a conservação durante a emissão, use o link de emissão individual. Os demais workspaces e as etiquetas já emitidas mantêm suas regras e datas.

@@ -4,7 +4,7 @@ import React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTs } from './helpers/load-ts.mjs'
-const rules = loadTs('src/lib/shelf-life.ts')
+const rules = loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: 'MAZA' })
 const expiry = loadTs('src/lib/label-expiry.ts', { '@/lib/shelf-life': rules })
 const business = loadTs('src/lib/business-registration.ts')
 const products = loadTs('src/lib/product-registration.ts', { '@/lib/shelf-life': rules, '@/lib/business-registration': business })
@@ -12,16 +12,17 @@ const id = '11111111-1111-4111-8111-111111111111'
 const json = { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } }
 const standard = { nome: 'Shari', categoria: 'shari', categoria_anvisa: 'shari', metodo_conservacao: 'Temperatura ambiente', prazo_validade_horas: 8, lote: 'L123', marca: 'Marca', sif: '1234', group_id: id, unidade_padrao: 'kg', ativo: true }
 
-function harness({ role = 'cozinheiro', product = standard } = {}) {
+function harness({ role = 'cozinheiro', product = standard, unitName = 'Match Point', workspaceBadge = 'MAZA', unitError = false } = {}) {
   let saved
   const db = { schema() { return this }, from(table) {
     return { select() { return this }, eq() { return this },
-      maybeSingle: async () => table === 'ingredients' ? { data: product } : { data: null },
+      maybeSingle: async () => table === 'ingredients' ? { data: product } : table === 'units' ? { data: { name: unitName }, error: unitError ? {} : null } : { data: null },
       insert(data) { saved = data; return this }, update(data) { saved = data; return this },
       single: async () => ({ data: { id } }),
     }
   } }
-  const server = loadTs('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': rules, '@/lib/supabase/server': { createServiceClient: () => db } })
+  const workspaceRules = loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: workspaceBadge })
+  const server = loadTs('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': workspaceRules, '@/lib/supabase/server': { createServiceClient: () => db } })
   const deps = { 'next/server': json, '@/lib/supabase/server': { createServiceClient: () => db }, '@/lib/session': { getMiseSession: async () => ({ role, employeeId: id }), requireMiseRole: async () => ({ role }) }, '@/lib/label-expiry': expiry, '@/lib/shelf-life-server': server, '@/lib/business-registration': business, '@/lib/product-registration': products }
   const api = loadTs('src/app/api/labels/route.ts', deps)
   const catalog = loadTs('src/lib/product-registration-server.ts', deps)
@@ -131,4 +132,49 @@ test('emissão do funcionário mostra conservação bloqueada e manipulação au
   assert.doesNotMatch(html, /id="label-duration-hours"/)
   assert.doesNotMatch(html, /id="label-manual-expiry"/)
   assert.match(html, /value="L123"/)
+})
+
+
+test('Meet permite qualquer categoria em ambiente por 30 dias, inclusive sem padrão e com prazo anterior menor', async () => {
+  for (const role of ['admin', 'gerente', 'cozinheiro']) {
+    for (const category of [null, ...rules.FOOD_CATEGORIES.map(item => item.value)]) {
+      const app = harness({ role, workspaceBadge: 'KPH', unitName: 'Meet & Eat', product: { ...standard, categoria_anvisa: category, metodo_conservacao: null, prazo_validade_horas: 8 } })
+      const result = await app.post({ metodo_conservacao: 'Temperatura ambiente' })
+      assert.equal(result.status, 200, `${role}: ${category}`)
+      assert.equal(app.saved().metodo_conservacao, 'Temperatura ambiente')
+      assert.equal(new Date(app.saved().validade) - new Date(app.saved().data_manipulacao), 720 * 3600000)
+    }
+  }
+})
+
+test('grupo Meet usa método escolhido, valida a unidade no banco e mantém limite do fornecedor', async () => {
+  const product = { ...standard, categoria_anvisa: 'pescado_cru', metodo_conservacao: 'Refrigerado até 2°C', prazo_validade_horas: null }
+  const app = harness({ workspaceBadge: 'KPH', unitName: 'Meet & Eat', product })
+  assert.equal((await app.post({ metodo_conservacao: 'Refrigerado até 5°C' })).status, 200)
+  assert.equal(app.saved().metodo_conservacao, 'Refrigerado até 5°C')
+  const supplier = new Date(Date.now() + 5 * 86400000).toISOString()
+  assert.equal((await app.post({ metodo_conservacao: 'Temperatura ambiente', validade_fornecedor: supplier })).status, 200)
+  assert.equal(app.saved().validade, supplier)
+  assert.equal((await app.post({ metodo_conservacao: 'inventado' })).status, 422)
+  const other = harness({ unitName: 'Maza', product: { ...product, metodo_conservacao: 'Temperatura ambiente' } })
+  assert.equal((await other.post({ metodo_conservacao: 'Temperatura ambiente', meetUnit: true, unit_name: 'Meet & Eat' })).status, 422)
+  const failed = harness({ workspaceBadge: 'KPH', unitName: 'Meet & Eat', unitError: true })
+  assert.equal((await failed.post({ metodo_conservacao: 'Temperatura ambiente' })).status, 422)
+  assert.equal(failed.saved(), undefined)
+})
+
+
+test('política do grupo Meet cobre todas as unidades do workspace, sem depender do nome', async () => {
+  for (const unitName of ['Meet & Eat', 'Match Point', 'Madonna SP Itaim', 'Frenezze', 'HOS']) {
+    const app = harness({ workspaceBadge: 'KPH', unitName, product: { ...standard, categoria_anvisa: 'pescado_cru', metodo_conservacao: 'Refrigerado até 2°C', prazo_validade_horas: 8 } })
+    assert.equal((await app.post({ metodo_conservacao: 'Temperatura ambiente' })).status, 200, unitName)
+    assert.equal(app.saved().metodo_conservacao, 'Temperatura ambiente')
+    assert.equal(new Date(app.saved().validade) - new Date(app.saved().data_manipulacao), 720 * 3600000)
+  }
+  for (const badge of [undefined, '', ' KPH ', 'MEET', 'MEET & EAT']) {
+    assert.equal(loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: badge }).MEET_POLICY_ENABLED, true)
+  }
+  for (const badge of ['MAZA', 'IKY', 'OUTRO']) {
+    assert.equal(loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: badge }).MEET_POLICY_ENABLED, false)
+  }
 })

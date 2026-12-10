@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
 import { resolveShelfLifeRule } from '@/lib/shelf-life-server'
-import { calculateExpiry } from '@/lib/shelf-life'
+import { calculateExpiry, MEET_POLICY_ENABLED } from '@/lib/shelf-life'
 import { requestedLabelExpiry, saoPauloIso } from '@/lib/label-expiry'
 import { recoverGroupLabels, validateGroupLabelRequest, type GeneratedGroupRow } from '@/lib/group-labels'
 
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       try {
         if (!product) throw new Error('Produto inativo ou que não pertence mais a este grupo.')
         if (!product.metodo_conservacao) throw new Error('Padronize a conservação e a validade no cadastro antes de gerar em grupo.')
-        const rule = await resolveShelfLifeRule({ ingredientId: product.id, method: product.metodo_conservacao, productSettings: product })
+        const rule = await resolveShelfLifeRule({ ingredientId: product.id, method: product.metodo_conservacao, productSettings: product, meetUnit: MEET_POLICY_ENABLED })
         const itemManipulation = item.data_manipulacao ? saoPauloIso(item.data_manipulacao) : manipulation
         const expiry = requestedLabelExpiry({ manipulation: itemManipulation, baseHours: rule.prazo_horas, manualExpiry: item.validade_manual, admin: actor.role === 'admin' })
         if (new Date(expiry).getTime() <= Date.now()) throw new Error('A validade informada já venceu. Escolha uma data futura.')
