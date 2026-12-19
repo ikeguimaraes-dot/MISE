@@ -57,6 +57,34 @@ test('navegador gera uma página por cópia, mantém dados por etiqueta e escapa
   assert.ok(html.includes('Lote: L2'))
 })
 
+test('modelo Frêneze imprime a validade ampliada, com ano e hora, e omite a categoria', () => {
+  const rice = {
+    ...label(1, 3), nome: 'PROD. ARROZ ARBOREO FRNZ - KG', layout: 'freneze',
+    categoria: 'Arroz, massas e cereais cozidos', categoria_anvisa: 'arroz_massas_cereais',
+    metodo: 'Refrigerado até 4°C',
+  }
+  const command = tspl.buildTSPL(rice)
+  assert.doesNotMatch(command, /massas e cereais/i)
+  assert.match(command, /"Refrigerado ate 4 C"/)
+  assert.match(command, /"2",0,1,1,"01\/12\/2026"/)
+  assert.match(command, /"2",0,2,2,"31\/12\/2026"/)
+  assert.match(command, /"ate 10:00"/)
+  assert.match(command, /"Marca: Marca \/ Lote: L1 \/ SIF 123"/)
+  assert.match(command, /PRINT 1,3\r\n$/)
+  assert.match(command, /OFFSET 0 mm/)
+  const batch = model.batchBluetoothUrl([rice, { ...rice, id: id(2), quantidade: 2 }])
+  const decoded = Buffer.from(new URL(batch).searchParams.get('data'), 'base64').toString()
+  assert.equal(decoded, command + tspl.buildTSPL({ ...rice, id: id(2), quantidade: 2 }, false))
+  assert.equal((decoded.match(/^GAP /gm) ?? []).length, 1)
+  assert.deepEqual(decoded.match(/^PRINT .+/gm), ['PRINT 1,3', 'PRINT 1,2'])
+  assert.doesNotMatch(decoded, /^(FEED|FORMFEED|GAPDETECT)\b/m)
+  const html = model.batchPrintHtml([rice])
+  assert.doesNotMatch(html, /massas e cereais/i)
+  assert.match(html, /<strong>31\/12\/2026<\/strong>/)
+  assert.match(html, /até 10:00/)
+  assert.equal((html.match(/class="label label-freneze"/g) ?? []).length, 3)
+})
+
 function harness({ role = 'cozinheiro', rows, products = [], failure = false } = {}) {
   let calls = 0
   const db = { schema() { return this }, from(table) { return { select(fields) { if (table === 'labels' && fields.includes('ingredients(')) throw new Error('PGRST200: relação entre schemas indisponível'); return this }, in(key, ids) { return Promise.resolve({ data: table === 'labels' ? (rows ?? [{ ...label(1), status: 'ativa', metodo_conservacao: 'Refrigerado até 4°C', data_manipulacao: '2026-12-01T13:00:00Z', validade: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString(), responsavel_nome: 'Nome salvo' }]).filter(row => ids.includes(row.id)) : products.filter(product => ids.includes(product.id)), error: failure ? { message: 'db error' } : null }) } } } }

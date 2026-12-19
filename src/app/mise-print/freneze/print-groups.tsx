@@ -152,7 +152,7 @@ export function PrintGroups({ products, responsaveis, defaultResponsible, canMan
             `${selected.find(product => product.id === problem.ingredient_id)?.nome ?? 'Produto'} — ${problem.error}`).join(' ')
           throw new Error(problems || result?.error || 'Não foi possível preparar todas as etiquetas do grupo.')
         }
-        const labels: PrintableLabel[] = result.labels
+        const labels: PrintableLabel[] = result.labels.map((label: PrintableLabel) => ({ ...label, layout: 'freneze' }))
         if (toCart) {
           if (cart?.addMany(labels.map(({ id, nome, quantidade }) => ({ id, nome, quantidade })))) {
             attempt.current = null

@@ -6,6 +6,30 @@ const expiry = loadTs('src/lib/label-expiry.ts', { '@/lib/shelf-life': rules })
 const business = loadTs('src/lib/business-registration.ts')
 const groups = loadTs('src/lib/group-labels.ts', { '@/lib/business-registration': business, '@/lib/label-expiry': expiry, '@/lib/label-print-cart': { MAX_CART_ITEMS: 50, MAX_CART_COPIES: 500 } })
 
+test('Frêneze usa a validade do método escolhido e consulta apenas a regra específica dele', async () => {
+  let queriedMethod
+  let lookupError = null
+  const db = { schema() { return this }, from() { return {
+    select() { return this },
+    eq(key, value) { if (key === 'metodo_conservacao') queriedMethod = value; return this },
+    async maybeSingle() {
+      return { data: queriedMethod === 'Refrigerado até 4°C' ? { prazo_horas: 24 } : null, error: lookupError }
+    },
+  } } }
+  const { resolveShelfLifeRule, SelectedMethodRuleError } = loadTs('src/lib/shelf-life-server.ts', {
+    '@/lib/shelf-life': rules, '@/lib/supabase/server': { createServiceClient: () => db },
+  })
+  const settings = { categoria_anvisa: 'graos_massas_secas', metodo_conservacao: 'Refrigerado até 4°C', prazo_validade_horas: 24 }
+  const request = { ingredientId: 'arroz-branco', method: 'Temperatura ambiente', productSettings: settings }
+  assert.equal((await resolveShelfLifeRule(request)).prazo_horas, 24)
+  assert.equal((await resolveShelfLifeRule({ ...request, useSelectedMethod: true })).prazo_horas, 720)
+  assert.equal(queriedMethod, 'Temperatura ambiente')
+  const cooked = { ...request, productSettings: { ...settings, categoria_anvisa: 'arroz_massa_cereais' }, useSelectedMethod: true }
+  await assert.rejects(resolveShelfLifeRule(cooked), error => error instanceof SelectedMethodRuleError)
+  lookupError = {}
+  await assert.rejects(resolveShelfLifeRule(cooked), error => !(error instanceof SelectedMethodRuleError))
+})
+
 test('Ketchup de 720h e produtos de 48, 72 e 360h mantêm cadastro mesmo com regra genérica de 72h', async () => {
   const db = { schema() { return this }, from() { return { select() { return this }, eq() { return this }, maybeSingle: async () => ({ data: { prazo_horas: 48 }, error: null }) } } }
   const resolver = loadTs('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': rules, '@/lib/supabase/server': { createServiceClient: () => db } })

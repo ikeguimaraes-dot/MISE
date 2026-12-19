@@ -1,4 +1,4 @@
-import { inspectionText, labelExpiryFormat, formatLabelExpiry } from '@/lib/label-expiry'
+import { inspectionText, labelExpiryFormat, formatLabelExpiry, frenezeLabelDate, frenezeLabelTime } from '@/lib/label-expiry'
 
 export type EtiquetaTsplData = {
   marca?: string | null
@@ -15,6 +15,7 @@ export type EtiquetaTsplData = {
   id: string
   quantidade?: number
   expiryFormat?: 'date' | 'datetime'
+  layout?: 'freneze'
 }
 
 function fmtDate(v: string | Date): string {
@@ -69,19 +70,54 @@ function productNameLines(value: string, maxLines = 5): string[] {
   return wrapText(name, 18, maxLines)
 }
 
+const setup = ['SIZE 60 mm, 60 mm', 'GAP 2 mm, 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'CLS']
+
+function buildFrenezeTSPL(data: EtiquetaTsplData, includeMediaSettings: boolean): string {
+  const commands = includeMediaSettings
+    ? ['SIZE 60 mm, 60 mm', 'GAP 2 mm, 0 mm', 'OFFSET 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'CLS']
+    : ['CLS']
+  const left = 32
+  const right = 448
+  const text = (value: string, x: number, y: number, font = 2, scale = 1) => {
+    commands.push(`TEXT ${x},${y},"${font}",0,${scale},${scale},"${value}"`)
+  }
+  const rightText = (value: string, y: number, scale = 1) => {
+    text(value, right - value.length * 12 * scale, y, 2, scale)
+  }
+  const name = wrapText(ascii(data.nome).trim() || 'SEM NOME', 24, 4)
+  name.forEach((line, index) => text(line, left, 36 + index * 28, 1, 2))
+  const method = wrapText(ascii(data.metodo), 34, 2)
+  const methodY = 36 + name.length * 28 + 4
+  method.forEach((line, index) => text(line, left, methodY + index * 20))
+
+  const traceability = [data.marca && `Marca: ${data.marca}`, data.lote && `Lote: ${data.lote}`, inspectionText(data.sif, data.selo)]
+    .filter(Boolean).join(' / ')
+  wrapText(ascii(traceability), 50, 2)
+    .forEach((line, index) => text(line, left, methodY + method.length * 20 + index * 12, 1))
+
+  const expiry = new Date(data.validade)
+  commands.push(`BAR ${left},222,${right - left},2`)
+  text('Manipulacao', left, 233)
+  rightText(frenezeLabelDate.format(new Date(data.dataManipulacao)), 233)
+  text('Validade', left, 266)
+  rightText(frenezeLabelDate.format(expiry), 256, 2)
+  rightText(`ate ${frenezeLabelTime.format(expiry)}`, 299)
+  commands.push(`BAR ${left},326,${right - left},2`)
+  text(`Resp. ${ascii(data.respNome)}`.slice(0, 34), left, 395)
+  text(`#${data.id.slice(0, 6).toUpperCase()}`, left, 420, 1)
+  commands.push(`PRINT 1,${data.quantidade ?? 1}`)
+  return commands.join('\r\n') + '\r\n'
+}
+
 // Monta os comandos TSPL da etiqueta 60x60mm (480x480 dots @ 203dpi),
 // com as coordenadas Y distribuídas de forma equilibrada pela altura da etiqueta:
 // nome+método no topo, bloco de datas centralizado, resp./#ID na base.
-export function buildTSPL(data: EtiquetaTsplData): string {
+export function buildTSPL(data: EtiquetaTsplData, includeMediaSettings = true): string {
+  if (data.layout === 'freneze') return buildFrenezeTSPL(data, includeMediaSettings)
   const { nome, categoria, metodo, dataManipulacao, validade, respNome, id, quantidade = 1 } = data
   const format = labelExpiryFormat(dataManipulacao, validade, false, data)
   const left = 16
-  const cmds: string[] = []
-  cmds.push('SIZE 60 mm, 60 mm')
-  cmds.push('GAP 2 mm, 0 mm')
-  cmds.push('SET BUZZER OFF')
-  cmds.push('DIRECTION 1')
-  cmds.push('CLS')
+  const cmds = [...setup]
 
   let y = 24
   // Nome sempre na fonte grande; quando necessário, continua na linha seguinte.

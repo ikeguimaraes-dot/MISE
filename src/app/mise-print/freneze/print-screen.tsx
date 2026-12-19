@@ -7,7 +7,7 @@ import { usePrintCart } from '@/components/labels/print-cart'
 import { PrintQuantity } from '@/components/labels/print-quantity'
 import { PrintCartCheckout } from '@/app/(dashboard)/etiquetas/carrinho/print-cart-checkout'
 import { buildTSPL, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
-import { inspectionText } from '@/lib/label-expiry'
+import { frenezeLabelDate as date, frenezeLabelTime as time, inspectionText } from '@/lib/label-expiry'
 import { openLabelPrintWindow, printLabelsInWindow } from '@/lib/label-print-browser'
 import type { PrintableLabel } from '@/lib/label-print-cart'
 import { categoryForPrintProduct } from '@/lib/mise-print-category'
@@ -17,8 +17,6 @@ import { PrintGroups } from './print-groups'
 import { ProductPicker } from './product-picker'
 
 const AMBIENT = 'Temperatura ambiente'
-const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' })
-const time = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: 'America/Sao_Paulo' })
 
 type LabelMetadata = Pick<EtiquetaTsplData, 'marca' | 'lote' | 'sif' | 'selo'>
 type LabelPreview = PrintDates & LabelMetadata
@@ -70,7 +68,6 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
   const product = nome.trim().replace(/\s+/g, ' ')
   const productId = selectedProduct?.id
   const categoria = categoryChoice === 'sem_categoria' ? '' : categoryChoice
-  const categoryLabel = FOOD_CATEGORIES.find(food => food.value === categoria)?.label
   const responsavel = responsaveis.find(person => person.id === responsavelId)
   const key = JSON.stringify([productId, product, categoryChoice, metodo, manualDate])
   const currentRule = rule?.key === key ? rule : null
@@ -143,10 +140,9 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
 
   function sendToPrinter(label: SavedLabel, popup: Window | null) {
     const device = window as NativePrintWindow
-    const category = categoryLabel ?? 'Sem categoria'
     const printable: PrintableLabel = {
-      nome: product, categoria: category, categoria_anvisa: categoria, metodo, ...label,
-      respNome: label.responsavel, expiryFormat: 'datetime', quantidade: quantity,
+      nome: product, metodo, ...label,
+      respNome: label.responsavel, layout: 'freneze', quantidade: quantity,
     }
     if (popup) {
       printLabelsInWindow(popup, [printable])
@@ -156,7 +152,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
       else window.location.href = `miseprint://print?data=${encodeURIComponent(tspl)}`
     } else if (device.webkit?.messageHandlers?.misePrint) {
       device.webkit.messageHandlers.misePrint.postMessage({
-        product, category, method: metodo, responsible: label.responsavel,
+        product, category: '', method: metodo, responsible: label.responsavel,
         manipulation: date.format(new Date(label.dataManipulacao)),
         expiry: date.format(new Date(label.validade)),
         time: time.format(new Date(label.validade)),
@@ -228,7 +224,8 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
   }
 
   const dates = saved ?? currentRule?.dates
-  const defaultExpiry = dates?.validadePadrao ?? dates?.validade
+  const defaultExpiry = dates?.validadePadrao === undefined ? dates?.validade : dates.validadePadrao
+  const registeredMethod = selectedProduct?.metodo_conservacao
   const metadata = dates ?? selectedProduct
   const traceability = [
     metadata?.marca && `Marca: ${metadata.marca}`,
@@ -264,7 +261,6 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
           <article className="mp-label" aria-label={`Etiqueta de ${product || 'produto'}`}>
             <header>
               <p className="mp-product">{product || 'Nome do produto'}</p>
-              <p className="mp-category">{categoryLabel ?? (categoryChoice ? 'Sem categoria' : 'Categoria')}</p>
               <p className="mp-method">{metodo || 'Método de conservação'}</p>
               {traceability.length > 0 && <p className="mp-traceability">{traceability.join(' · ')}</p>}
             </header>
@@ -318,7 +314,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
                 <label htmlFor="mp-expiry-date">Data de validade</label>
                 <div className="mp-expiry-control">
                   <input id="mp-expiry-date" type="date" value={manualDate || (defaultExpiry ? expiryToLocalInput(defaultExpiry).slice(0, 10) : '')}
-                    readOnly={!isAdmin} disabled={!defaultExpiry && !manualDate}
+                    readOnly={!isAdmin} disabled={!readyForRule}
                     onChange={event => { changeField(false); setManualDate(event.target.value) }} />
                   {manualDate && <button className="mp-use-default" type="button" onClick={() => { changeField(false); setManualDate('') }}>Usar padrão</button>}
                 </div>
@@ -331,6 +327,9 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
           </fieldset>
 
           {!responsaveis.length && <p role="alert" className="mp-error">A unidade ainda não tem responsáveis ativos cadastrados.</p>}
+          {registeredMethod && metodo && registeredMethod !== metodo && <p className="mp-form-help" role="status">
+            Método cadastrado: {registeredMethod}. A etiqueta vai usar {metodo}.
+          </p>}
           {(submitError || currentRule?.error || cart?.error) && <p role="alert" className="mp-error">{submitError || currentRule?.error || cart?.error}</p>}
           {!demo && responsaveis.length > 0 && !currentRule?.error && <p className="mp-form-help" role="status">{
             readyForRule && !currentRule ? 'Calculando validade…' :

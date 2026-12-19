@@ -3,7 +3,7 @@ import { MisePrintError, misePrintContext, misePrintResponsaveis } from '@/lib/m
 import { requestedLabelExpiry } from '@/lib/label-expiry'
 import { validatePrintCart } from '@/lib/label-print-cart'
 import { calculateExpiry, expiryToLocalInput, CONSERVATION_METHODS, FOOD_CATEGORIES, usesAmbientFallback } from '@/lib/shelf-life'
-import { resolveShelfLifeRule } from '@/lib/shelf-life-server'
+import { resolveShelfLifeRule, SelectedMethodRuleError } from '@/lib/shelf-life-server'
 
 const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
 
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       try { validatePrintCart([{ id, quantidade: body?.quantidade ?? 1 }]) }
       catch (error) { throw new MisePrintError((error as Error).message, 422) }
       const previous = await db.schema('mise').from('labels')
-        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade, validade_original, marca, lote, sif, selo')
+        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade, validade_original, validade_alterada_em, marca, lote, sif, selo')
         .eq('id', id).maybeSingle()
       if (previous.error) throw new MisePrintError('Não foi possível conferir a etiqueta. Tente novamente.', 503)
       if (previous.data) {
@@ -60,10 +60,10 @@ export async function POST(request: Request) {
         if (label.employee_id !== employeeId || label.unit_id !== unitId ||
             label.responsavel_id !== responsavelId || label.nome !== nome || label.metodo_conservacao !== metodo ||
             (productId != null && label.ingredient_id !== productId) ||
-            (manualDate ? expiryToLocalInput(label.validade).slice(0, 10) !== manualDate : label.validade_original != null)) {
+            (manualDate ? expiryToLocalInput(label.validade).slice(0, 10) !== manualDate : label.validade_alterada_em != null)) {
           throw new MisePrintError('Confirme os dados da etiqueta novamente.', 409)
         }
-        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade, validadePadrao: label.validade_original ?? label.validade,
+        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade, validadePadrao: label.validade_alterada_em ? label.validade_original : label.validade,
           marca: label.marca, lote: label.lote, sif: label.sif, selo: label.selo })
       }
       const people = await misePrintResponsaveis(context, responsavelId)
@@ -87,21 +87,29 @@ export async function POST(request: Request) {
       const label = FOOD_CATEGORIES.find(food => food.value === product.categoria_anvisa)?.label
       throw new MisePrintError(label ? `A categoria cadastrada para esse produto é “${label}”.` : 'Confira a categoria cadastrada para esse produto no MISE.', 422)
     }
-    if (product?.metodo_conservacao && product.metodo_conservacao !== metodo) {
-      throw new MisePrintError(`O método cadastrado para esse produto é “${product.metodo_conservacao}”.`, 422)
-    }
-
     const dataManipulacao = new Date().toISOString()
     let validade: string
-    let validadePadrao: string
+    let validadePadrao: string | null = null
     try {
-      const rule = await resolveShelfLifeRule({ method: metodo, category: categoria, ingredientId: product?.id, productSettings: product })
-      validadePadrao = calculateExpiry(dataManipulacao, rule.prazo_horas)
-      const defaultLocal = expiryToLocalInput(validadePadrao)
-      validade = manualDate && manualDate !== defaultLocal.slice(0, 10)
-        ? requestedLabelExpiry({ manipulation: dataManipulacao, baseHours: rule.prazo_horas, manualExpiry: `${manualDate}${defaultLocal.slice(10)}`, admin })
-        : validadePadrao
-      if (manualDate && expiryToLocalInput(validade).slice(0, 10) !== manualDate) throw new Error('Informe uma data de validade válida.')
+      let defaultHours = 0
+      try {
+        const rule = await resolveShelfLifeRule({ method: metodo, category: categoria, ingredientId: product?.id, productSettings: product, useSelectedMethod: true })
+        defaultHours = rule.prazo_horas
+        validadePadrao = calculateExpiry(dataManipulacao, defaultHours)
+      } catch (error) {
+        if (!(error instanceof SelectedMethodRuleError)) throw error
+        if (!manualDate) {
+          throw new Error(admin ? 'Esse método não tem uma validade padrão para o produto. Informe a data de validade.' : error.message)
+        }
+      }
+      const referenceLocal = expiryToLocalInput(validadePadrao ?? dataManipulacao)
+      if (manualDate && (!validadePadrao || manualDate !== referenceLocal.slice(0, 10))) {
+        validade = requestedLabelExpiry({ manipulation: dataManipulacao, baseHours: defaultHours, manualExpiry: `${manualDate}${referenceLocal.slice(10)}`, admin })
+        if (expiryToLocalInput(validade).slice(0, 10) !== manualDate) throw new Error('Informe uma data de validade válida.')
+      } else {
+        if (!validadePadrao) throw new Error('Informe uma data de validade.')
+        validade = validadePadrao
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível calcular a validade.'
       throw new MisePrintError(message.startsWith('Informe o prazo após abertura')

@@ -4,6 +4,13 @@ export type LabelExpiryFormat = 'date' | 'datetime'
 
 export type LabelProduct = { categoria_anvisa?: string | null; nome?: string }
 
+export const frenezeLabelDate = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric',
+})
+export const frenezeLabelTime = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit',
+})
+
 export function labelExpiryFormat(_manipulation: string | Date, _expiry: string | Date, _admin = false, product: LabelProduct = {}): LabelExpiryFormat {
   // A categoria prevalece; o nome atende reimpressões antigas sem categoria.
   return product.categoria_anvisa === 'shari' || (!product.categoria_anvisa && /^shari(?:\s|$)/i.test(product.nome?.trim() ?? '')) ? 'datetime' : 'date'

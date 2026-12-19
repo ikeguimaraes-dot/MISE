@@ -43,8 +43,9 @@ export function PrintCartCheckout({ embedded }: {
       }
       const result = await response.json().catch(() => null)
       if (!response.ok || !result) { setBlockedIds(result?.blockedIds ?? []); throw new Error(result?.error || 'Não foi possível preparar a impressão. Tente novamente.') }
-      const labels: PrintableLabel[] = result.labels
+      let labels: PrintableLabel[] = result.labels
       if (!Array.isArray(labels) || labels.length !== cart.items.length) throw new Error('Não foi possível confirmar todas as etiquetas do lote.')
+      if (embedded) labels = labels.map(label => ({ ...label, layout: 'freneze' }))
       if (mode === 'bluetooth') {
         window.location.href = batchBluetoothUrl(labels)
         setNotice('Lote enviado para abrir no MISE Print. Confira a impressão antes de limpar o carrinho.')

@@ -22,7 +22,7 @@ export type PrintGroup = { id: string; name: string; parent_id: string | null }
 export type PrintDates = {
   dataManipulacao: string
   validade: string
-  validadePadrao?: string
+  validadePadrao?: string | null
 }
 
 export function misePrintLoginPath() {
