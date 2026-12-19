@@ -123,6 +123,7 @@ test('emissão do funcionário mostra conservação bloqueada e manipulação au
   const { LabelForm } = loadTs('src/app/(dashboard)/etiquetas/_components/label-form.tsx', {
     react: React, 'react/jsx-runtime': jsx, 'lucide-react': icons,
     '@/lib/label-expiry': expiry, '@/lib/shelf-life': rules,
+    '@/components/labels/label-preview': { LabelPreview: () => null },
     '@/lib/etiqueta-tspl': {}, '@/components/ui/date-picker': { DatePicker: () => null },
     '@/components/labels/print-cart': { usePrintCart: () => null, AddLabelToCart: () => null },
   })

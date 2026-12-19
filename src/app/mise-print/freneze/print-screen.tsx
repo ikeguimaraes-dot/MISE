@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Bluetooth, Printer, ShoppingCart, X } from 'lucide-react'
 import { usePrintCart } from '@/components/labels/print-cart'
+import { LabelPreview as MiseLabelPreview } from '@/components/labels/label-preview'
 import { PrintQuantity } from '@/components/labels/print-quantity'
 import { PrintCartCheckout } from '@/app/(dashboard)/etiquetas/carrinho/print-cart-checkout'
-import { buildTSPL, frenezeTitle, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
-import { frenezeLabelDate as date, frenezeLabelTime as time, inspectionText } from '@/lib/label-expiry'
+import { buildTSPL, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
+import { frenezeLabelDate as date, frenezeLabelTime as time } from '@/lib/label-expiry'
 import { openLabelPrintWindow, printLabelsInWindow } from '@/lib/label-print-browser'
 import type { PrintableLabel } from '@/lib/label-print-cart'
 import { categoryForPrintProduct } from '@/lib/mise-print-category'
@@ -141,8 +142,8 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
   function sendToPrinter(label: SavedLabel, popup: Window | null) {
     const device = window as NativePrintWindow
     const printable: PrintableLabel = {
-      nome: product, metodo, ...label,
-      respNome: label.responsavel, layout: 'freneze', quantidade: quantity,
+      nome: product, metodo, categoria_anvisa: categoria, ...label,
+      respNome: label.responsavel, quantidade: quantity,
     }
     if (popup) {
       printLabelsInWindow(popup, [printable])
@@ -223,16 +224,10 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
     }
   }
 
-  const title = frenezeTitle(product || 'Nome do produto')
   const dates = saved ?? currentRule?.dates
   const defaultExpiry = dates?.validadePadrao === undefined ? dates?.validade : dates.validadePadrao
   const registeredMethod = selectedProduct?.metodo_conservacao
   const metadata = dates ?? selectedProduct
-  const traceability = [
-    metadata?.marca && `Marca: ${metadata.marca}`,
-    metadata?.lote && `Lote: ${metadata.lote}`,
-    inspectionText(metadata?.sif),
-  ].filter(Boolean)
   const responsibleName = saved?.responsavel ?? responsavel?.nome
   const methods = CONSERVATION_METHODS.filter(method => categoryChoice !== 'sem_categoria' || method.value === AMBIENT)
   const recentLabels = [...issuedHere, ...(recent ?? []).filter(item => !issuedHere.some(issued => issued.id === item.id))].slice(0, 12)
@@ -259,19 +254,14 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
       <div className="mp-workspace">
         <section className="mp-preview" aria-label="Prévia da etiqueta">
           <div className="mp-preview-heading"><span>Etiqueta</span><span>60 × 60 mm</span></div>
-          <article className="mp-label" aria-label={`Etiqueta de ${product || 'produto'}`}>
-            <header>
-              <p className="mp-product" data-scale={title.scale}>{title.lines.join('\n')}</p>
-              <p className="mp-method">{metodo || 'Método de conservação'}</p>
-              {traceability.length > 0 && <p className="mp-traceability">{traceability.join(' · ')}</p>}
-            </header>
-            <div className="mp-dates">
-              <div className="mp-row"><span>Manipulação</span><b>{dates ? date.format(new Date(dates.dataManipulacao)) : '—'}</b></div>
-              <div className="mp-row mp-expiry"><span>Validade</span><strong>{dates ? date.format(new Date(dates.validade)) : '—'}</strong></div>
-              <p className="mp-time">{dates && `até ${time.format(new Date(dates.validade))}`}</p>
-            </div>
-            <footer><p><b>Resp.</b> {responsibleName || '—'}</p>{saved && <p className="mp-label-id">#{saved.id.slice(0, 6).toUpperCase()}</p>}</footer>
-          </article>
+          <div className="mp-label">
+            <MiseLabelPreview label={{
+              nome: product, metodo: metodo || 'Método de conservação', categoria_anvisa: categoria,
+              marca: metadata?.marca, lote: metadata?.lote, sif: metadata?.sif, selo: dates?.selo,
+              dataManipulacao: dates?.dataManipulacao, validade: dates?.validade,
+              respNome: responsibleName, id: saved?.id,
+            }} />
+          </div>
         </section>
 
         <form className="mp-form" aria-label={MISE_PRINT_NAME} onSubmit={handlePrint} aria-busy={submitting}>

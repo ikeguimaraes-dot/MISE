@@ -21,36 +21,8 @@
 .mp-preview-heading { display: flex; justify-content: space-between; gap: 8px; color: #e3e5d7; font-size: .8125rem; margin-bottom: 8px; }
 .mp-label {
   inline-size: min(100%, 280px);
-  aspect-ratio: 1;
-  container-type: inline-size;
   margin-inline: auto;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  background: #fff;
-  color: #111;
-  border-radius: 2px;
-  font-family: ui-monospace, monospace;
-  overflow-wrap: anywhere;
 }
-.mp-label p { margin: 0; }
-.mp-label > * { margin-inline: 6.67cqw; }
-.mp-label header { margin-top: 5cqw; }
-.mp-label footer { display: flex; justify-content: space-between; align-items: baseline; gap: 2cqw; margin-bottom: 7cqw; }
-.mp-label footer p:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-product { font-size: 4.15cqw; font-weight: 800; line-height: 1.3; white-space: pre-line; }
-.mp-product[data-scale="2"] { font-size: 8cqw; line-height: 1.16; }
-.mp-method, .mp-time, .mp-label footer { font-size: 4cqw; line-height: 1.3; }
-.mp-label .mp-method { margin-top: 10cqw; }
-.mp-label .mp-traceability { font-size: 3.6cqw; line-height: 1.3; margin-top: 1cqw; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.mp-dates { border-block: 1px solid; padding-block: 2cqw; }
-.mp-row { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; font-size: 4cqw; line-height: 1.25; }
-.mp-expiry { margin-block: 2cqw; }
-.mp-expiry strong { font-size: 8.3cqw; line-height: 1.05; }
-.mp-time { text-align: right; }
-.mp-label-id { font-size: 3.8cqw; flex: none; }
 
 .mp-form { background: #21241c; padding: 14px; border-radius: 14px; }
 .mp-form fieldset { display: grid; gap: 5px; min-inline-size: 0; padding: 0; margin: 0; border: 0; }

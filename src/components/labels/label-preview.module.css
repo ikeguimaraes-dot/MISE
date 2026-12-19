@@ -1,0 +1,37 @@
+/* Proporções da prévia de 60 mm do MISE, inclusive em telas menores. */
+.label {
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 1;
+  background: white;
+  color: black;
+  font-family: monospace;
+  border-radius: 2px;
+}
+.content {
+  height: 100cqw;
+  padding: 6.67cqw;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.name { font-size: 7.64cqw; font-weight: bold; line-height: 1.1; }
+.method { margin-top: .83cqw; font-size: 4.7cqw; text-transform: uppercase; }
+.details { font-size: 4.12cqw; }
+.details > div, .responsible { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.dates {
+  border-block: 1px solid;
+  padding-block: 5cqw;
+  font-size: 5.58cqw;
+  line-height: 1.4;
+}
+.dates > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1cqw; text-align: right; }
+.dates strong { font-size: 5.88cqw; }
+.responsible { font-size: 5.29cqw; }
+/* Reserve o espaço das datas, inclusive para o horário do Shari. */
+.dates[data-format="datetime"], .dates[data-format="datetime"] strong { font-size: 4.9cqw; }
+.content[data-compact] .name { font-size: 5.5cqw; }
+.content[data-compact] .dates, .content:has(.details > div) .dates { padding-block: 2cqw; }

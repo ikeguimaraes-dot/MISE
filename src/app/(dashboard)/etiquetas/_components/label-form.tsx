@@ -4,6 +4,7 @@ import { requestedLabelExpiry, saoPauloIso, inspectionText, escapeLabelHtml, lab
 import { useState, useEffect, useRef } from 'react'
 import { Printer, AlertTriangle, CheckCircle, Bluetooth, Minus, Plus, Trash2 } from 'lucide-react'
 import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
+import { LabelPreview } from '@/components/labels/label-preview'
 import { DatePicker } from '@/components/ui/date-picker'
 import { AddLabelToCart, usePrintCart } from '@/components/labels/print-cart'
 import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, requiresManufacturerShelfLife, usesAmbientFallback, MEET_POLICY_ENABLED, expiryToLocalInput, type ShelfLifeRule } from '@/lib/shelf-life'
@@ -629,30 +630,8 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
       {savedLabel && (
         <div className="border-t border-edge p-5 space-y-4">
           <p className="text-sm font-medium text-fresh-bright">Etiqueta gerada com sucesso!</p>
-          <div
-            style={{ width: '60mm', height: '60mm', background: '#fff', color: '#000', fontFamily: 'monospace', padding: '4mm', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-            className="rounded border"
-          >
-            <div>
-              <div style={{ fontWeight: 'bold', fontSize: '13pt', lineHeight: 1.1 }}>{savedLabel.nome}</div>
-              {savedLabel.metodo && <div style={{ fontSize: '8pt', lineHeight: 1.2, marginTop: '0.5mm', textTransform: 'uppercase' }}>{savedLabel.metodo}</div>}
-            </div>
-            {(savedLabel.marca || savedLabel.lote) && <div style={{ fontSize: '7pt' }}>{savedLabel.marca && <div>Marca: {savedLabel.marca}</div>}{savedLabel.lote && <div>Lote: {savedLabel.lote}</div>}</div>}
-            {inspectionText(savedLabel.sif, savedLabel.selo) && <div style={{ fontSize: '8pt' }}>{inspectionText(savedLabel.sif, savedLabel.selo)}</div>}
-            <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '3mm 0', margin: '3mm 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5pt', lineHeight: 1.4 }}>
-                <span style={{ fontWeight: 'bold' }}>MANIPULAÇÃO:</span>
-                <span>{formatLabelExpiry(savedLabel.dataManipulacao, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel))}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '9.5pt', lineHeight: 1.4 }}>
-                <span style={{ fontWeight: 'bold' }}>VALIDADE:</span>
-                <span style={{ fontSize: '10pt', fontWeight: 'bold' }}>{formatLabelExpiry(savedLabel.validade, labelExpiryFormat(savedLabel.dataManipulacao, savedLabel.validade, isAdmin, savedLabel))}</span>
-              </div>
-            </div>
-            <div style={{ fontSize: '9pt' }}>
-              <b>RESP.:</b> {savedLabel.respNome}
-            </div>
-            <div style={{ fontSize: '7pt' }}>#{savedLabel.id.slice(0, 6).toUpperCase()}</div>
+          <div style={{ width: '60mm', maxWidth: '100%' }}>
+            <LabelPreview label={savedLabel} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AddLabelToCart id={savedLabel.id} nome={savedLabel.nome} quantidade={quantidade} />

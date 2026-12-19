@@ -57,81 +57,85 @@ test('navegador gera uma página por cópia, mantém dados por etiqueta e escapa
   assert.ok(html.includes('Lote: L2'))
 })
 
-test('modelo Frêneze imprime a validade ampliada, com ano e hora, e omite a categoria', () => {
-  const rice = {
-    ...label(1, 3), nome: 'PROD. ARROZ ARBOREO FRNZ - KG', layout: 'freneze',
-    categoria: 'Arroz, massas e cereais cozidos', categoria_anvisa: 'arroz_massas_cereais',
-    metodo: 'Refrigerado até 4°C',
-  }
-  const command = tspl.buildTSPL(rice)
-  assert.doesNotMatch(command, /massas e cereais/i)
-  assert.match(command, /"Refrigerado ate 4 C"/)
-  assert.match(command, /"2",0,1,1,"01\/12\/2026"/)
-  assert.match(command, /"2",0,2,2,"31\/12\/2026"/)
-  assert.match(command, /"ate 10:00"/)
-  assert.match(command, /"Marca: Marca \/ Lote: L1 \/ SIF 123"/)
-  assert.match(command, /PRINT 1,3\r\n$/)
-  const batch = model.batchBluetoothUrl([rice, { ...rice, id: id(2), quantidade: 2 }])
-  const decoded = Buffer.from(new URL(batch).searchParams.get('data'), 'base64').toString()
-  assert.equal(decoded, command + tspl.buildTSPL({ ...rice, id: id(2), quantidade: 2 }))
-  assert.deepEqual(decoded.match(/^PRINT .+/gm), ['PRINT 1,3', 'PRINT 1,2'])
-  assert.doesNotMatch(decoded, /^(FEED|FORMFEED|GAPDETECT)\b/m)
-  const html = model.batchPrintHtml([rice])
-  assert.doesNotMatch(html, /massas e cereais/i)
-  assert.match(html, /<strong>31\/12\/2026<\/strong>/)
-  assert.match(html, /até 10:00/)
-  assert.equal((html.match(/class="label label-freneze"/g) ?? []).length, 3)
+// Saída do MISE anterior ao Frêneze (26a0aff) para o produto da foto.
+const rice = {
+  id: '939acd00-1111-4111-8111-111111111111', nome: 'ARROZ BRANCO TP1 - KG', quantidade: 1,
+  metodo: 'Refrigerado até 4°C', categoria_anvisa: 'graos_massas_secas',
+  dataManipulacao: '2026-12-19T17:55:00Z', validade: '2026-12-22T17:55:00Z', respNome: 'Alex',
+}
+const originalRice = [
+  'SIZE 60 mm, 60 mm', 'GAP 2 mm, 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'CLS',
+  'TEXT 16,24,"4",0,1,1,"ARROZ BRANCO TP1 -"',
+  'TEXT 16,60,"4",0,1,1,"KG"',
+  'TEXT 16,102,"1",0,1,1,"REFRIGERADO ATE 4 C"',
+  'BAR 16,180,448,3',
+  'TEXT 16,204,"2",0,1,1,"MANIPULACAO: 19/12/26"',
+  'TEXT 16,240,"2",0,1,1,"VALIDADE:"',
+  'TEXT 132,234,"4",0,1,1,"22/12/26"',
+  'BAR 16,270,448,3',
+  'TEXT 16,302,"2",0,1,1,"RESP.: Alex"',
+  'TEXT 16,330,"1",0,1,1,"#939ACD"',
+  'PRINT 1', '',
+].join('\r\n')
+
+test('Frêneze usa os mesmos comandos do MISE original, sem imprimir a categoria', () => {
+  assert.equal(tspl.buildTSPL(rice), originalRice)
+  const legacy = { ...rice, layout: 'freneze', categoria: 'Grãos e cereais' }
+  assert.equal(tspl.buildTSPL(legacy), originalRice)
+  assert.equal(model.batchPrintHtml([legacy]), model.batchPrintHtml([rice]))
+  assert.throws(() => tspl.buildTSPL({ ...rice, quantidade: 0 }))
+  assert.throws(() => tspl.buildTSPL({ ...rice, nome: ' ' }))
 })
 
-test('Frêneze reserva espaço para o nome do arroz, conservação, datas e rodapé em células de 12 × 24 pontos', () => {
-  const rice = { ...label(1), layout: 'freneze', nome: 'ARROZ BRANCO TP1 - KG', validade: '2027-01-18T17:32:00Z' }
-  const command = tspl.buildTSPL(rice)
-  assert.match(command, /TEXT 32,24,"2",0,2,2,"ARROZ BRANCO"/)
-  assert.match(command, /TEXT 32,76,"2",0,2,2,"TP1 - KG"/)
-  assert.match(command, /TEXT 32,172,"2",0,1,1,"Temperatura ambiente"/)
-  assert.match(command, /TEXT 32,420,"2",0,1,1,"Resp. Ana"/)
-  assert.match(command, /TEXT 364,420,"2",0,1,1,"#111111"/)
-  assert.match(tspl.buildTSPL({ ...rice, nome: 'LEITE', metodo: 'Refrigerado até 4°C' }), /TEXT 32,120,"2",0,1,1,"Refrigerado ate 4 C"/)
-  assert.match(command, /"2",0,2,2,"18\/01\/2027"/)
-  assert.match(command, /"ate 14:32"/)
+test('lotes usam o mesmo desenho por item, com uma ordem de impressão e sem avanço adicional', () => {
+  const second = { ...label(2, 4), categoria_anvisa: 'shari' }
+  const url = model.batchBluetoothUrl([rice, second])
+  const batch = Buffer.from(new URL(url).searchParams.get('data'), 'base64').toString()
+  assert.equal(batch, originalRice + tspl.buildTSPL(second))
+  assert.deepEqual(batch.match(/^PRINT .+/gm), ['PRINT 1', 'PRINT 4'])
+  assert.doesNotMatch(batch, /^(?:FEED|FORMFEED|BACKFEED|HOME|GAPDETECT|AUTODETECT|OFFSET)\b/m)
+  assert.match(batch, /"ATE 10:00"/)
+  assert.match(batch, /"SIF 123"/)
+  assert.match(batch, /"MARCA: Marca"/)
+  assert.match(batch, /"LOTE: L2"/)
+})
+
+test('o desenho cabe em 480 × 480 pontos, inclusive com nomes longos, horários e rastreabilidade', () => {
   for (const data of [
-    { ...rice, marca: null, lote: null, sif: null },
     rice,
-    { ...rice, nome: 'AB'.repeat(40), metodo: 'Congelado abaixo de -18°C', marca: 'M'.repeat(120), lote: 'L'.repeat(80), sif: '123456' },
-    { ...rice, nome: 'PRODUTO '.repeat(30), metodo: 'Refrigerado até 4°C', respNome: 'Responsável '.repeat(10) },
+    { ...label(1), nome: 'AB'.repeat(40), marca: 'M'.repeat(120), lote: 'L'.repeat(80), categoria_anvisa: 'shari' },
+    { ...rice, nome: 'PRODUTO '.repeat(30), respNome: 'Responsável '.repeat(10) },
   ]) {
     const boxes = []
     for (const line of tspl.buildTSPL(data).split('\r\n')) {
       if (line.startsWith('TEXT ')) {
-        const [, x, y, scaleX, scaleY, value] = line.match(/^TEXT (\d+),(\d+),"2",0,(\d+),(\d+),"(.*)"$/)
-        boxes.push({ x: +x, y: +y, right: +x + 12 * scaleX * value.length, bottom: +y + 24 * scaleY })
+        const [, x, y, font, value] = line.match(/^TEXT (\d+),(\d+),"([124])",0,1,1,"(.*)"$/)
+        const [width, height] = { 1: [8, 12], 2: [12, 24], 4: [24, 32] }[font]
+        boxes.push({ x: +x, y: +y, right: +x + width * value.length, bottom: +y + height })
       } else if (line.startsWith('BAR ')) {
         const [x, y, width, height] = line.slice(4).split(',').map(Number)
         boxes.push({ x, y, right: x + width, bottom: y + height })
       }
     }
     for (const [index, box] of boxes.entries()) {
-      assert.ok(box.x >= 32 && box.right <= 448 && box.y >= 24 && box.bottom <= 448)
+      assert.ok(box.x >= 16 && box.right <= 464 && box.y >= 24 && box.bottom <= 464)
       for (const other of boxes.slice(index + 1)) {
-        assert.ok(box.bottom + 4 <= other.y || other.bottom + 4 <= box.y || box.right + 4 <= other.x || other.right + 4 <= box.x)
+        assert.ok(box.bottom <= other.y || other.bottom <= box.y || box.right <= other.x || other.right <= box.x)
       }
     }
   }
 })
 
-test('Frêneze envia somente o desenho e as cópias, deixando o controle do papel com a impressora', () => {
-  const item = { ...label(1), layout: 'freneze' }
-  const single = tspl.buildTSPL(item)
-  assert.match(single, /^CLS\r\nTEXT /)
-  assert.deepEqual(single.match(/^PRINT .+/gm), ['PRINT 1,1'])
-  const labels = [item, { ...label(2, 4), layout: 'freneze' }]
-  const url = model.batchBluetoothUrl(labels)
-  const batch = Buffer.from(new URL(url).searchParams.get('data'), 'base64').toString()
-  for (const line of batch.trim().split('\r\n')) assert.match(line, /^(CLS|TEXT|BAR|PRINT)\b/)
-  assert.deepEqual(batch.match(/^PRINT .+/gm), ['PRINT 1,1', 'PRINT 1,4'])
-  assert.doesNotMatch(batch, /^(?:FEED|FORMFEED|BACKFEED|HOME|GAPDETECT|AUTODETECT)\b/m)
-  assert.throws(() => tspl.buildTSPL({ ...item, quantidade: 0 }))
-  assert.throws(() => tspl.buildTSPL({ ...item, nome: ' ' }))
+test('prévia comum ao MISE e ao Frêneze usa as datas do produto e mantém o responsável e o código', () => {
+  const { LabelPreview } = loadTs('src/components/labels/label-preview.tsx', {
+    'react/jsx-runtime': jsx, '@/lib/label-expiry': expiry, './label-preview.module.css': { default: {} },
+  })
+  const render = label => renderToStaticMarkup(React.createElement(LabelPreview, { label }))
+  assert.match(render({ nome: '' }), /Nome do produto/)
+  const html = render(rice)
+  assert.match(html, /ARROZ BRANCO TP1 - KG.*Refrigerado até 4°C.*19\/12\/26.*22\/12\/26.*Alex.*#939ACD/)
+  assert.doesNotMatch(html, /graos_massas_secas|14:55/)
+  assert.match(render({ ...rice, categoria_anvisa: 'shari' }), /22\/12\/26.*14:55/)
 })
 
 function harness({ role = 'cozinheiro', rows, products = [], failure = false } = {}) {
