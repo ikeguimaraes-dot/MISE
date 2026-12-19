@@ -6,6 +6,7 @@
 
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="MISE Print Frêneze"
         android:theme="@android:style/Theme.Material.NoActionBar"

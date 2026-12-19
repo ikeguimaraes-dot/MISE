@@ -1,6 +1,6 @@
 # MISE Print Frêneze
 
-Os apps iOS e Android usam a tela `/mise-print/freneze` do MISE Backoffice. O acesso usa a sessão do MISE e o servidor carrega os responsáveis ativos da unidade. O app precisa de internet para consultar a validade e registrar cada etiqueta.
+O app Android abre o MISE Backoffice da KPH na área de Etiquetas. O login, os menus e as permissões são do MISE. Produtos, grupos, histórico, rastreabilidade, reimpressão e carrinho usam as telas e os serviços originais da operação.
 
 ## Android
 
@@ -11,7 +11,9 @@ gradle :app:assembleDebug
 gradle :app:assembleRelease
 ```
 
-A versão de distribuição precisa ser assinada com a chave da Frêneze antes de entrar no site. O identificador é `br.com.mise.print.freneze`. Para imprimir, pareie uma impressora TSPL Bluetooth Classic (SPP) no Android. O app pede a permissão ao preparar a primeira impressão e mantém a última impressora usada com sucesso.
+A versão de distribuição precisa ser assinada com a chave da Frêneze antes de entrar no site. O identificador é `br.com.mise.print.freneze`. Selecione a impressora Bluetooth no cabeçalho da tela. O app lista os dispositivos pareados e oferece acesso às configurações do Android para parear uma impressora TSPL Bluetooth Classic (SPP). A seleção é salva no aparelho, e o botão de impressão envia a etiqueta diretamente à impressora escolhida.
+
+Use **Gerar e adicionar ao carrinho** para reunir etiquetas de produtos e grupos diferentes. Em **Carrinho**, revise as cópias e toque em **Imprimir tudo (Bluetooth)**. O MISE confere as etiquetas no servidor e envia o lote à impressora selecionada. O carrinho permanece disponível para conferência.
 
 ## iOS
 
