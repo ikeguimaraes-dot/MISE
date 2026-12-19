@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Delete, KeyRound, Search, Users } from 'lucide-react'
 import { AuthShell } from '@/components/layout/auth-shell'
+import { MISE_PRINT_PATH, misePrintLoginPath } from '@/lib/mise-print'
 
 type Employee = { id: string; nome: string }
 
@@ -13,7 +14,7 @@ function initials(name: string) {
   return parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : (parts[0] ?? '').slice(0, 2).toUpperCase()
 }
 
-export function PinLoginClient({ employees, preview = false }: { employees: Employee[]; preview?: boolean }) {
+export function PinLoginClient({ employees, preview = false, returnPath = '/' }: { employees: Employee[]; preview?: boolean; returnPath?: string }) {
   const [selected, setSelected] = useState<Employee | null>(null)
   const [query, setQuery] = useState('')
   const [pin, setPin] = useState('')
@@ -39,7 +40,7 @@ export function PinLoginClient({ employees, preview = false }: { employees: Empl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ employee_id: selected.id, pin: value }),
       })
-      if (response.ok) { router.push('/'); router.refresh() }
+      if (response.ok) { router.push(returnPath); router.refresh() }
       else {
         const data = await response.json()
         setError(data.error || 'PIN incorreto. Tente novamente.')
@@ -80,7 +81,7 @@ export function PinLoginClient({ employees, preview = false }: { employees: Empl
         {filtered.map(employee => <button type="button" key={employee.id} onClick={() => changeEmployee(employee)} className="auth-employee-card"><span className="auth-avatar">{initials(employee.nome)}</span><span>{employee.nome}</span><ArrowRight size={13} aria-hidden="true" /></button>)}
       </div>
       {!filtered.length && <p role="status" className="auth-empty">{employees.length ? 'Nenhum nome encontrado. Tente outra busca.' : 'Ainda não há pessoas com PIN de acesso disponível. Procure o gestor da unidade.'}</p>}
-      <div className="auth-alternative"><p>Acessa a operação como gestor?</p><Link href={preview ? '/preview?module=login' : '/login'}>Entrar com email e senha<ArrowRight size={14} /></Link></div>
+      <div className="auth-alternative"><p>Acessa a operação como gestor?</p><Link href={preview ? '/preview?module=login' : returnPath === MISE_PRINT_PATH ? misePrintLoginPath() : '/login'}>Entrar com email e senha<ArrowRight size={14} /></Link></div>
     </> : <>
       <button type="button" disabled={loading} onClick={() => changeEmployee(null)} className="auth-back"><ArrowLeft size={15} />Trocar pessoa</button>
       <div className="text-center"><span className="auth-avatar auth-selected-avatar">{initials(selected.nome)}</span><p className="section-eyebrow mb-3">ACESSO POR PIN</p><h1 className="auth-title text-[28px]">{selected.nome}</h1><p className="auth-description">Digite seu PIN de 4 dígitos.</p></div>

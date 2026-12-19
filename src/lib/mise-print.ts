@@ -1,0 +1,24 @@
+export const MISE_PRINT_UNIT = 'Frêneze'
+export const MISE_PRINT_PATH = '/mise-print/freneze'
+export const MISE_PRINT_API = '/api/mise-print/freneze'
+export const MISE_PRINT_NAME = 'MISE Print Frêneze'
+export const PRODUCT_NAME_LIMIT = 80
+
+export type PrintResponsavel = { id: string; nome: string }
+
+export type PrintDates = {
+  dataManipulacao: string
+  validade: string
+}
+
+export function misePrintLoginPath() {
+  return `/login?next=${encodeURIComponent(MISE_PRINT_PATH)}`
+}
+
+export function misePrintPinPath() {
+  return `/pin-login?next=${encodeURIComponent(MISE_PRINT_PATH)}`
+}
+
+export function misePrintReturnPath(next: unknown) {
+  return next === MISE_PRINT_PATH ? MISE_PRINT_PATH : '/'
+}

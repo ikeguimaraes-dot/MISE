@@ -7,6 +7,7 @@ export type EtiquetaTsplData = {
   selo?: string | null
   nome: string
   categoria_anvisa?: string | null
+  categoria?: string
   metodo?: string | null
   dataManipulacao: string | Date
   validade: string | Date
@@ -34,7 +35,7 @@ function ascii(s?: string | null): string {
     .replace(diacritics, '')
     .replace(/°C/gi, ' C')
     .replace(/°/g, '')
-    .replace(/[\u0000-\u001f]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/"/g, "'")
 }
 
@@ -72,7 +73,7 @@ function productNameLines(value: string, maxLines = 5): string[] {
 // com as coordenadas Y distribuídas de forma equilibrada pela altura da etiqueta:
 // nome+método no topo, bloco de datas centralizado, resp./#ID na base.
 export function buildTSPL(data: EtiquetaTsplData): string {
-  const { nome, metodo, dataManipulacao, validade, respNome, id, quantidade = 1 } = data
+  const { nome, categoria, metodo, dataManipulacao, validade, respNome, id, quantidade = 1 } = data
   const format = labelExpiryFormat(dataManipulacao, validade, false, data)
   const left = 16
   const cmds: string[] = []
@@ -84,9 +85,15 @@ export function buildTSPL(data: EtiquetaTsplData): string {
 
   let y = 24
   // Nome sempre na fonte grande; quando necessário, continua na linha seguinte.
-  for (const line of productNameLines(nome, data.marca || data.lote ? 4 : 5)) {
+  for (const line of productNameLines(nome, data.marca || data.lote || categoria ? 4 : 5)) {
     cmds.push(`TEXT ${left},${y},"4",0,1,1,"${line}"`)
     y += 36
+  }
+  if (categoria) {
+    for (const line of wrapText(ascii(categoria), 38, 2)) {
+      cmds.push(`TEXT ${left},${y},"1",0,1,1,"${line}"`)
+      y += 16
+    }
   }
   if (metodo) {
     y += 6
@@ -111,7 +118,7 @@ export function buildTSPL(data: EtiquetaTsplData): string {
   }
   cmds.push(`BAR ${left},${y},448,3`)
   y += 32
-  cmds.push(`TEXT ${left},${y},"2",0,1,1,"RESP.: ${ascii(respNome)}"`)
+  cmds.push(`TEXT ${left},${y},"2",0,1,1,"RESP.: ${categoria ? ascii(respNome).slice(0, 30) : ascii(respNome)}"`)
   y += 28
   const inspection = inspectionText(data.sif, data.selo)
   if (inspection) {

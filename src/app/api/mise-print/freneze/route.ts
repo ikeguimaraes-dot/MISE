@@ -1,0 +1,93 @@
+import { PRODUCT_NAME_LIMIT, type PrintDates } from '@/lib/mise-print'
+import { MisePrintError, misePrintContext, misePrintResponsaveis } from '@/lib/mise-print-server'
+import { calculateExpiry, CONSERVATION_METHODS, FOOD_CATEGORIES, usesAmbientFallback } from '@/lib/shelf-life'
+import { resolveShelfLifeRule } from '@/lib/shelf-life-server'
+
+const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
+
+export async function POST(request: Request) {
+  try {
+    const context = await misePrintContext()
+    const { db, unitId, employeeId } = context
+    const preview = new URL(request.url).searchParams.get('preview') === '1'
+    const body = await request.json().catch(() => null)
+    const nome = typeof body?.nome === 'string' ? body.nome.trim().replace(/\s+/g, ' ') : ''
+    const categoria = typeof body?.categoria === 'string' ? body.categoria : ''
+    const metodo = body?.metodo
+    if (!nome || nome.length > PRODUCT_NAME_LIMIT ||
+        !(FOOD_CATEGORIES.some(food => food.value === categoria) || usesAmbientFallback(categoria, metodo)) ||
+        !CONSERVATION_METHODS.some(method => method.value === metodo)) {
+      throw new MisePrintError('Confira o nome, a categoria e a conservação do produto.', 422)
+    }
+
+    const respond = (data: PrintDates & { id?: string; responsavel?: string }) => Response.json(data)
+    const responsavelId = body?.responsavelId
+    const id = body?.id
+    let responsavel
+    if (!preview) {
+      if (typeof responsavelId !== 'string' || !UUID.test(responsavelId) || typeof id !== 'string' || !UUID.test(id)) {
+        throw new MisePrintError('Selecione um responsável antes de imprimir.', 422)
+      }
+      const previous = await db.schema('mise').from('labels')
+        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, nome, metodo_conservacao, data_manipulacao, validade')
+        .eq('id', id).maybeSingle()
+      if (previous.error) throw new MisePrintError('Não foi possível conferir a etiqueta. Tente novamente.', 503)
+      if (previous.data) {
+        const label = previous.data
+        if (label.employee_id !== employeeId || label.unit_id !== unitId ||
+            label.responsavel_id !== responsavelId || label.nome !== nome || label.metodo_conservacao !== metodo) {
+          throw new MisePrintError('Confirme os dados da etiqueta novamente.', 409)
+        }
+        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade })
+      }
+      const people = await misePrintResponsaveis(context, responsavelId)
+      responsavel = people[0]
+      if (!responsavel) throw new MisePrintError('Selecione um responsável ativo da Frêneze.', 422)
+    }
+
+    // The existing label workflow applies registered category and product-specific shelf-life caps.
+    const matchName = nome.replace(/[\\%_]/g, '\\$&')
+    const products = await db.from('ingredients').select('id, categoria_anvisa, metodo_conservacao, prazo_validade_horas')
+      .eq('ativo', true).ilike('nome', matchName).limit(2)
+    if (products.error) throw new MisePrintError('Não foi possível consultar o produto. Tente novamente.', 503)
+    if (products.data.length > 1) {
+      throw new MisePrintError('Há mais de um produto cadastrado com esse nome. Confira o cadastro no MISE.', 422)
+    }
+    const product = products.data[0]
+    if (product?.categoria_anvisa && product.categoria_anvisa !== categoria) {
+      const label = FOOD_CATEGORIES.find(food => food.value === product.categoria_anvisa)?.label
+      throw new MisePrintError(label ? `A categoria cadastrada para esse produto é “${label}”.` : 'Confira a categoria cadastrada para esse produto no MISE.', 422)
+    }
+    if (product?.metodo_conservacao && product.metodo_conservacao !== metodo) {
+      throw new MisePrintError(`O método cadastrado para esse produto é “${product.metodo_conservacao}”.`, 422)
+    }
+
+    const dataManipulacao = new Date().toISOString()
+    let validade: string
+    try {
+      const rule = await resolveShelfLifeRule({ method: metodo, category: categoria, ingredientId: product?.id, productSettings: product })
+      validade = calculateExpiry(dataManipulacao, rule.prazo_horas)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Não foi possível calcular a validade.'
+      throw new MisePrintError(message.startsWith('Informe o prazo após abertura')
+        ? 'Esse produto exige o prazo do fabricante. Emita a etiqueta no MISE completo.'
+        : message, 422)
+    }
+
+    if (!responsavel) return respond({ dataManipulacao, validade })
+
+    const { error } = await db.schema('mise').from('labels').insert({
+      id, unit_id: unitId, employee_id: employeeId, responsavel_id: responsavel.id,
+      responsavel_nome: responsavel.nome, ingredient_id: product?.id ?? null, tipo: 'ingrediente',
+      nome, metodo_conservacao: metodo, data_manipulacao: dataManipulacao, validade, status: 'ativa',
+    })
+    if (error) throw new MisePrintError('Não foi possível confirmar o registro da etiqueta. Tente novamente.', 503)
+    return respond({ id, responsavel: responsavel.nome, dataManipulacao, validade })
+  } catch (error) {
+    const known = error instanceof MisePrintError
+    return Response.json(
+      { error: known ? error.message : 'Não foi possível preparar a etiqueta. Tente novamente.' },
+      { status: known ? error.status : 500 },
+    )
+  }
+}

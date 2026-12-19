@@ -5,8 +5,9 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { MISE_PRINT_PATH, misePrintPinPath } from '@/lib/mise-print'
 
-export function LoginForm({ preview = false }: { preview?: boolean }) {
+export function LoginForm({ preview = false, returnPath = '/' }: { preview?: boolean; returnPath?: string }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -29,7 +30,7 @@ export function LoginForm({ preview = false }: { preview?: boolean }) {
       if (authError) { setError('Email ou senha inválidos. Confira os dados e tente novamente.'); return }
       // Preserve the existing cleanup of a previous PIN session.
       await fetch('/api/auth/pin-logout', { method: 'POST' })
-      router.push('/')
+      router.push(returnPath)
       router.refresh()
     } catch {
       setError('Não foi possível conectar. Tente novamente em instantes.')
@@ -47,6 +48,6 @@ export function LoginForm({ preview = false }: { preview?: boolean }) {
       {error && <p role="alert" className="auth-error">{error}</p>}
       <button type="submit" disabled={loading} className="workspace-primary-button auth-submit">{loading ? 'Entrando…' : 'Entrar na operação'}<ArrowRight size={17} /></button>
     </form>
-    <div className="auth-alternative"><p>Faz parte da equipe operacional?</p><Link href={preview ? '/preview?module=pin-login' : '/pin-login'}><KeyRound size={15} />Entrar com meu PIN<ArrowRight size={14} /></Link></div>
+    <div className="auth-alternative"><p>Faz parte da equipe operacional?</p><Link href={preview ? '/preview?module=pin-login' : returnPath === MISE_PRINT_PATH ? misePrintPinPath() : '/pin-login'}><KeyRound size={15} />Entrar com meu PIN<ArrowRight size={14} /></Link></div>
   </>
 }

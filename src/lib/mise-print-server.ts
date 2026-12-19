@@ -1,0 +1,43 @@
+import { getMiseSession } from '@/lib/session'
+import { createServiceClient } from '@/lib/supabase/server'
+import { MISE_PRINT_UNIT, type PrintResponsavel } from '@/lib/mise-print'
+
+export class MisePrintError extends Error {
+  constructor(message: string, public status: number) {
+    super(message)
+  }
+}
+
+export async function misePrintContext() {
+  const session = await getMiseSession()
+  if (!session) throw new MisePrintError('Entre no MISE para imprimir.', 401)
+
+  const db = createServiceClient()
+  const [unit, employee] = await Promise.all([
+    db.from('units').select('id').eq('name', MISE_PRINT_UNIT).eq('active', true).single(),
+    db.from('employees').select('ativo, unit_id').eq('id', session.employeeId).single(),
+  ])
+
+  if (unit.error) throw new MisePrintError('Unidade Frêneze indisponível. Tente novamente.', 503)
+  if (!employee.data?.ativo || (session.role !== 'admin' && employee.data.unit_id !== unit.data.id)) {
+    throw new MisePrintError('Seu acesso não está vinculado à unidade Frêneze.', 403)
+  }
+
+  return { db, unitId: unit.data.id as string, employeeId: session.employeeId }
+}
+
+export async function misePrintResponsaveis(
+  { db, unitId }: Awaited<ReturnType<typeof misePrintContext>>,
+  id?: string,
+): Promise<PrintResponsavel[]> {
+  let query = db.schema('mise').from('responsaveis')
+    .select('id, nome, responsavel_unidades!inner(unit_id)')
+    .eq('ativo', true)
+    .eq('responsavel_unidades.unit_id', unitId)
+    .order('nome')
+  if (id) query = query.eq('id', id)
+
+  const { data, error } = await query
+  if (error) throw new MisePrintError('Não foi possível carregar os responsáveis da unidade.', 503)
+  return data.map(({ id, nome }) => ({ id, nome }))
+}

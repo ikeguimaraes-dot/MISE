@@ -16,7 +16,10 @@ export async function middleware(request: NextRequest) {
   if (
     request.nextUrl.pathname.startsWith('/pin-login') ||
     request.nextUrl.pathname === '/api/auth/pin-login' ||
-    request.nextUrl.pathname === '/api/auth/pin-logout'
+    request.nextUrl.pathname === '/api/auth/pin-logout' ||
+    // MISE Print handles access and returns to the unit screen after sign-in.
+    request.nextUrl.pathname === '/mise-print/freneze' ||
+    request.nextUrl.pathname === '/api/mise-print/freneze'
   ) {
     return NextResponse.next()
   }
