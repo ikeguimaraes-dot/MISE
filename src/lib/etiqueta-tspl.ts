@@ -16,7 +16,6 @@ export type EtiquetaTsplData = {
   quantidade?: number
   expiryFormat?: 'date' | 'datetime'
   layout?: 'freneze'
-  paperPitchMm?: number
 }
 
 function fmtDate(v: string | Date): string {
@@ -73,34 +72,35 @@ function productNameLines(value: string, maxLines = 5): string[] {
 
 const setup = ['SIZE 60 mm, 60 mm', 'GAP 2 mm, 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'CLS']
 
-// A impressora da Frêneze usa células de 12 × 24 pontos mesmo para a fonte 1.
-// A área útil de 416 pontos acomoda 34 caracteres na fonte 2 em escala normal.
+// A área útil de 416 pontos acomoda 34 caracteres em escala normal.
 const columns = 34
-export const DEFAULT_PITCH_MM = 62
-export const PAPER_PITCHES_MM = [60, 61, 62, 63, 64, 65]
 
-export function frenezeTitle(value: string): string[] {
+export function frenezeTitle(value: string) {
   const name = value.trim().replace(/\s+/g, ' ')
-  const lines = wrapText(name, columns, 3)
-  // Em nomes de até 80 caracteres, uma palavra longa pode forçar uma quarta
-  // linha. Nesse caso, divida a palavra em vez de perder o final do produto.
-  if (name.length <= 3 * columns && lines.join(' ') !== name) {
-    return name.match(new RegExp(`.{1,${columns}}`, 'gu')) ?? []
+  const wideColumns = columns / 2
+  if (name.length <= wideColumns) return { lines: [name], scale: 2 }
+  // Equilibre as duas linhas sem deixar o hífen da unidade isolado.
+  let split = -1
+  for (let i = name.length - wideColumns - 1; i <= wideColumns; i++) {
+    if (name[i] !== ' ' || name[i - 1] === '-' || name[i + 1] === '-') continue
+    if (Math.abs(i - name.length / 2) < Math.abs(split - name.length / 2)) split = i
   }
-  return lines
+  if (split > 0) return { lines: [name.slice(0, split), name.slice(split + 1)], scale: 2 }
+
+  // Divida palavras longas se a quebra por espaços descartaria o fim do nome.
+  const lines = wrapText(name, columns, 3)
+  if (name.length <= 3 * columns && lines.join(' ') !== name) {
+    return { lines: name.match(new RegExp(`.{1,${columns}}`, 'gu')) ?? [], scale: 1 }
+  }
+  return { lines, scale: 1 }
 }
 
-function buildFrenezeTSPL(data: EtiquetaTsplData, includeMediaSettings: boolean): string {
-  // O passo inclui a etiqueta e o intervalo até a seguinte. Em modo contínuo
-  // o motor avança um passo por cópia, sem procurar o próximo vão no rolo.
-  const pitch = data.paperPitchMm ?? DEFAULT_PITCH_MM
-  if (!PAPER_PITCHES_MM.includes(pitch)) throw new Error('Confira o avanço do rolo de etiquetas.')
+function buildFrenezeTSPL(data: EtiquetaTsplData): string {
   const copies = data.quantidade ?? 1
   if (!Number.isSafeInteger(copies) || copies < 1 || copies > 500) throw new Error('Quantidade de cópias inválida.')
   if (!data.nome.trim()) throw new Error('Informe o produto antes de imprimir.')
-  const commands = includeMediaSettings
-    ? [`SIZE 60 mm, ${pitch} mm`, 'GAP 0 mm, 0 mm', 'SET TEAR OFF', 'OFFSET 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'REFERENCE 0,0', 'CLS']
-    : ['CLS']
+  // O tamanho, o sensor e o avanço do papel ficam a cargo da impressora.
+  const commands = ['CLS']
   const left = 32
   const right = 448
   const text = (value: string, x: number, y: number, scale = 1) => {
@@ -109,36 +109,37 @@ function buildFrenezeTSPL(data: EtiquetaTsplData, includeMediaSettings: boolean)
   const rightText = (value: string, y: number, scale = 1) => {
     text(value, right - value.length * 12 * scale, y, scale)
   }
-  const name = frenezeTitle(ascii(data.nome).trim() || 'SEM NOME')
+  const title = frenezeTitle(ascii(data.nome))
+  const titleHeight = 24 * title.scale
+  const lastTitleY = 24 + (title.lines.length - 1) * (titleHeight + 4)
+  title.lines.forEach((line, index) => text(line, left, 24 + index * (titleHeight + 4), title.scale))
+  // Duas linhas livres de 24 pontos depois do último caractere do cabeçalho.
+  let y = lastTitleY + titleHeight + 48
   const method = wrapText(ascii(data.metodo), columns, 2)
   const traceability = [data.marca && `Marca: ${data.marca}`, data.lote && `Lote: ${data.lote}`, inspectionText(data.sif, data.selo)]
     .filter(Boolean).join(' / ')
-  const details = wrapText(ascii(traceability), columns, 7 - name.length - method.length)
-  const rows = name.length + method.length + details.length
-  let y = rows <= 4 ? 44 : 24
-  for (const line of name) {
-    text(line, left, y)
-    y += 28
-  }
-  y += rows <= 4 ? 14 : 6
+  const availableLines = Math.floor((256 - y + 4) / 28)
+  const details = wrapText(ascii(traceability), columns, availableLines - method.length)
   for (const line of [...method, ...details]) {
     text(line, left, y)
     y += 28
   }
 
   const expiry = new Date(data.validade)
-  const top = Math.max(158, y + 8)
+  const top = Math.max(204, y + 4)
   commands.push(`BAR ${left},${top},${right - left},2`)
-  text('Manipulacao', left, top + 14)
-  rightText(frenezeLabelDate.format(new Date(data.dataManipulacao)), top + 14)
-  text('Validade', left, top + 62)
-  rightText(frenezeLabelDate.format(expiry), top + 50, 2)
-  rightText(`ate ${frenezeLabelTime.format(expiry)}`, top + 105)
-  commands.push(`BAR ${left},${top + 140},${right - left},2`)
+  text('Manipulacao', left, top + 10)
+  rightText(frenezeLabelDate.format(new Date(data.dataManipulacao)), top + 10)
+  text('Validade', left, top + 52)
+  rightText(frenezeLabelDate.format(expiry), top + 40, 2)
+  rightText(`ate ${frenezeLabelTime.format(expiry)}`, top + 94)
+  commands.push(`BAR ${left},${top + 124},${right - left},2`)
 
-  const footer = Math.max(364, top + 152)
-  text(`Resp. ${ascii(data.respNome)}`.slice(0, columns), left, footer)
-  text(`#${data.id.slice(0, 6).toUpperCase()}`, left, footer + 30)
+  const responsible = `Resp. ${ascii(data.respNome)}`.slice(0, columns)
+  const code = `#${data.id.slice(0, 6).toUpperCase()}`
+  const stacked = responsible.length + code.length + 1 > columns
+  text(responsible, left, stacked ? 396 : 420)
+  rightText(code, stacked ? 424 : 420)
   commands.push(`PRINT 1,${copies}`)
   return commands.join('\r\n') + '\r\n'
 }
@@ -146,8 +147,8 @@ function buildFrenezeTSPL(data: EtiquetaTsplData, includeMediaSettings: boolean)
 // Monta os comandos TSPL da etiqueta 60x60mm (480x480 dots @ 203dpi),
 // com as coordenadas Y distribuídas de forma equilibrada pela altura da etiqueta:
 // nome+método no topo, bloco de datas centralizado, resp./#ID na base.
-export function buildTSPL(data: EtiquetaTsplData, includeMediaSettings = true): string {
-  if (data.layout === 'freneze') return buildFrenezeTSPL(data, includeMediaSettings)
+export function buildTSPL(data: EtiquetaTsplData): string {
+  if (data.layout === 'freneze') return buildFrenezeTSPL(data)
   const { nome, categoria, metodo, dataManipulacao, validade, respNome, id, quantidade = 1 } = data
   const format = labelExpiryFormat(dataManipulacao, validade, false, data)
   const left = 16

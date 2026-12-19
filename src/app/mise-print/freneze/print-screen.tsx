@@ -6,7 +6,7 @@ import { Bluetooth, Printer, ShoppingCart, X } from 'lucide-react'
 import { usePrintCart } from '@/components/labels/print-cart'
 import { PrintQuantity } from '@/components/labels/print-quantity'
 import { PrintCartCheckout } from '@/app/(dashboard)/etiquetas/carrinho/print-cart-checkout'
-import { buildTSPL, DEFAULT_PITCH_MM, frenezeTitle, PAPER_PITCHES_MM, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
+import { buildTSPL, frenezeTitle, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
 import { frenezeLabelDate as date, frenezeLabelTime as time, inspectionText } from '@/lib/label-expiry'
 import { openLabelPrintWindow, printLabelsInWindow } from '@/lib/label-print-browser'
 import type { PrintableLabel } from '@/lib/label-print-cart'
@@ -57,8 +57,6 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
   const [nativeBluetooth, setNativeBluetooth] = useState(false)
   const [canChoosePrinter, setCanChoosePrinter] = useState(false)
   const [printer, setPrinter] = useState<NativePrintWindow['__miseBluetoothPrinter']>()
-  const [paperPitchMm, setPaperPitch] = useState(DEFAULT_PITCH_MM)
-  const pitchKey = `mise:freneze:pitch:${printer?.name ?? 'default'}`
   const [issuedHere, setIssuedHere] = useState<{ id: string; nome: string; created_at: string }[]>([])
   const requestId = useRef<string | undefined>(undefined)
   const inFlight = useRef(false)
@@ -74,13 +72,6 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
   const key = JSON.stringify([productId, product, categoryChoice, metodo, manualDate])
   const currentRule = rule?.key === key ? rule : null
   const readyForRule = Boolean(product && categoryChoice && metodo)
-
-  useEffect(() => {
-    try {
-      const pitch = Number(localStorage.getItem(pitchKey))
-      setPaperPitch(PAPER_PITCHES_MM.includes(pitch) ? pitch : DEFAULT_PITCH_MM)
-    } catch { setPaperPitch(DEFAULT_PITCH_MM) }
-  }, [pitchKey])
 
   useEffect(() => {
     const device = window as NativePrintWindow
@@ -151,7 +142,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
     const device = window as NativePrintWindow
     const printable: PrintableLabel = {
       nome: product, metodo, ...label,
-      respNome: label.responsavel, layout: 'freneze', quantidade: quantity, paperPitchMm,
+      respNome: label.responsavel, layout: 'freneze', quantidade: quantity,
     }
     if (popup) {
       printLabelsInWindow(popup, [printable])
@@ -232,6 +223,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
     }
   }
 
+  const title = frenezeTitle(product || 'Nome do produto')
   const dates = saved ?? currentRule?.dates
   const defaultExpiry = dates?.validadePadrao === undefined ? dates?.validade : dates.validadePadrao
   const registeredMethod = selectedProduct?.metodo_conservacao
@@ -258,7 +250,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
             </button>
           )}
           {!demo && <PrintGroups products={products} responsaveis={responsaveis} defaultResponsible={responsavelId}
-            canManage={canManageGroups} bluetooth={nativeBluetooth} paperPitchMm={paperPitchMm} printerReady={printerReady} printerBusy={printer?.busy} choosePrinter={choosePrinter} />}
+            canManage={canManageGroups} bluetooth={nativeBluetooth} printerReady={printerReady} printerBusy={printer?.busy} choosePrinter={choosePrinter} />}
           {cart && <button className="mp-cart-trigger" type="button" aria-haspopup="dialog" onClick={() => cartDialog.current?.showModal()}>
             <ShoppingCart size={18} aria-hidden="true" /> Carrinho <b>{cartCount}</b>
           </button>}
@@ -269,7 +261,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
           <div className="mp-preview-heading"><span>Etiqueta</span><span>60 × 60 mm</span></div>
           <article className="mp-label" aria-label={`Etiqueta de ${product || 'produto'}`}>
             <header>
-              <p className="mp-product">{frenezeTitle(product || 'Nome do produto').join('\n')}</p>
+              <p className="mp-product" data-scale={title.scale}>{title.lines.join('\n')}</p>
               <p className="mp-method">{metodo || 'Método de conservação'}</p>
               {traceability.length > 0 && <p className="mp-traceability">{traceability.join(' · ')}</p>}
             </header>
@@ -365,19 +357,7 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false,
       </div>
       {cart && <dialog className="mp-cart-dialog" ref={cartDialog} aria-labelledby="mp-cart-title">
         <header><h2 id="mp-cart-title">Carrinho de impressão</h2><button type="button" aria-label="Fechar carrinho" onClick={() => cartDialog.current?.close()}><X size={22} aria-hidden="true" /></button></header>
-        <PrintCartCheckout embedded={{ bluetooth: nativeBluetooth, paperPitchMm, printerReady, printerBusy: printer?.busy, choosePrinter }} />
-        {nativeBluetooth && <details className="mp-recent">
-          <summary>Avanço do rolo · {paperPitchMm} mm</summary>
-          <label className="mp-group-fields">Distância do início de uma etiqueta ao início da próxima
-            <select value={paperPitchMm} disabled={printer?.busy} onChange={event => {
-              setPaperPitch(Number(event.target.value))
-              try { localStorage.setItem(pitchKey, event.target.value) }
-              catch { /* O valor continua disponível nesta sessão. */ }
-            }}>
-              {PAPER_PITCHES_MM.map(pitch => <option key={pitch} value={pitch}>{pitch} mm (60 mm + intervalo de {pitch - 60} mm)</option>)}
-            </select>
-          </label>
-        </details>}
+        <PrintCartCheckout embedded={{ bluetooth: nativeBluetooth, printerReady, printerBusy: printer?.busy, choosePrinter }} />
         <details className="mp-recent">
           <summary>Etiquetas recentes</summary>
           {!recentLabels.length && <p>{recent === null ? 'Não foi possível carregar as etiquetas recentes.' : 'Nenhuma etiqueta disponível para reimpressão.'}</p>}
