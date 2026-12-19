@@ -24,7 +24,7 @@
   aspect-ratio: 1;
   container-type: inline-size;
   margin-inline: auto;
-  padding: 5%;
+  padding: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -36,13 +36,17 @@
   overflow-wrap: anywhere;
 }
 .mp-label p { margin: 0; }
-.mp-product { font-size: 8cqw; font-weight: 800; line-height: 1.05; }
-.mp-method, .mp-time, .mp-label footer { font-size: 4.4cqw; line-height: 1.15; }
-.mp-label .mp-method { margin-top: 4px; }
-.mp-label .mp-traceability { font-size: 3.8cqw; line-height: 1.16; margin-top: 4px; }
-.mp-dates { border-block: 1px solid; padding-block: 6px; }
-.mp-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 4.4cqw; line-height: 1.2; }
-.mp-expiry strong { font-size: 9cqw; line-height: 1.05; }
+.mp-label > * { margin-inline: 6.67cqw; }
+.mp-label header { margin-top: 7cqw; }
+.mp-label footer { margin-bottom: 7cqw; }
+.mp-product { font-size: 4.15cqw; font-weight: 800; line-height: 1.3; white-space: pre-line; }
+.mp-method, .mp-time, .mp-label footer { font-size: 4cqw; line-height: 1.3; }
+.mp-label .mp-method { margin-top: 3cqw; }
+.mp-label .mp-traceability { font-size: 3.6cqw; line-height: 1.3; margin-top: 1cqw; }
+.mp-dates { border-block: 1px solid; padding-block: 3cqw; }
+.mp-row { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; font-size: 4cqw; line-height: 1.25; }
+.mp-expiry { margin-block: 2cqw; }
+.mp-expiry strong { font-size: 8.3cqw; line-height: 1.05; }
 .mp-time { text-align: right; }
 .mp-label-id { font-size: 3.8cqw; }
 
@@ -138,7 +142,7 @@
   html:has(.mp-shell), body:has(.mp-shell) { margin: 0; padding: 0; background: #fff; }
   .mp-header, .mp-form, .mp-preview-heading, .mp-cart-dialog { display: none; }
   .mp-shell, .mp-workspace, .mp-preview { display: block; position: static; min-height: 0; margin: 0; padding: 0; background: transparent; }
-  .mp-label { width: 60mm; height: 60mm; padding: 4mm; border-radius: 0; overflow: hidden; break-inside: avoid; }
+  .mp-label { width: 60mm; height: 60mm; border-radius: 0; overflow: hidden; break-inside: avoid; }
 }
 
 .mp-groups-trigger { flex: none; }

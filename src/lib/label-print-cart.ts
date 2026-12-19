@@ -1,5 +1,5 @@
 import { isUuid } from '@/lib/business-registration'
-import { buildTSPL, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
+import { buildTSPL, frenezeTitle, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
 import { escapeLabelHtml, inspectionText, formatLabelExpiry, labelExpiryFormat, frenezeLabelDate, frenezeLabelTime } from '@/lib/label-expiry'
 
 export const MAX_CART_ITEMS = 50
@@ -30,7 +30,8 @@ export function batchBluetoothUrl(labels: PrintableLabel[]): string {
   if (!labels.length) throw new Error('Adicione etiquetas ao carrinho.')
   validatePrintCart(labels)
   const tspl = labels.map((label, index) => {
-    const followsFreneze = index > 0 && labels[index - 1].layout === 'freneze'
+    const previous = labels[index - 1]
+    const followsFreneze = previous?.layout === 'freneze' && previous.paperPitchMm === label.paperPitchMm
     return buildTSPL(label, !followsFreneze)
   }).join('')
   const url = `miseprint://print?data=${encodeURIComponent(tsplToBase64(tspl))}`
@@ -43,6 +44,7 @@ export function batchPrintHtml(labels: PrintableLabel[]): string {
   validatePrintCart(labels)
   const pages = labels.map(label => {
     const freneze = label.layout === 'freneze'
+    const title = freneze ? frenezeTitle(label.nome).map(escapeLabelHtml).join('<br>') : escapeLabelHtml(label.nome)
     const format = labelExpiryFormat(label.dataManipulacao, label.validade, false, label)
     const manipulation = freneze ? frenezeLabelDate.format(new Date(label.dataManipulacao)) : formatLabelExpiry(label.dataManipulacao, format)
     const expiry = freneze ? frenezeLabelDate.format(new Date(label.validade)) : formatLabelExpiry(label.validade, format)
@@ -50,7 +52,7 @@ export function batchPrintHtml(labels: PrintableLabel[]): string {
     const metadata = [label.marca ? `Marca: ${label.marca}` : '', label.lote ? `Lote: ${label.lote}` : '', inspectionText(label.sif, label.selo)].filter(Boolean)
     const metadataContents = freneze ? `<p>${escapeLabelHtml(metadata.join(' · '))}</p>` : metadata.map(text => `<p>${escapeLabelHtml(text)}</p>`).join('')
     const page = `<section class="label${freneze ? ' label-freneze' : ''}">
-    <header><h1>${escapeLabelHtml(label.nome)}</h1><p>${escapeLabelHtml(label.metodo ?? '')}</p></header>
+    <header><h1>${title}</h1><p>${escapeLabelHtml(label.metodo ?? '')}</p></header>
     <div class="metadata">${metadataContents}</div>
     <div class="dates"><p><b>${freneze ? 'Manipulação' : 'MANIPULAÇÃO'}</b><span>${manipulation}</span></p><p><b>${freneze ? 'Validade' : 'VALIDADE'}</b><strong>${expiry}</strong></p>${expiryTime}</div>
     <footer><p><b>${freneze ? 'Resp.' : 'RESP.:'}</b> ${escapeLabelHtml(label.respNome)}</p><small>#${escapeLabelHtml(label.id.slice(0, 6).toUpperCase())}</small></footer>
@@ -61,6 +63,6 @@ export function batchPrintHtml(labels: PrintableLabel[]): string {
   @page{size:60mm 60mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:monospace;color:#000;background:#fff}
   .label{width:60mm;height:60mm;padding:4mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;break-inside:avoid;break-after:page}.label:last-child{break-after:auto}
   h1{font-size:13pt;line-height:1.1;margin:0;overflow-wrap:anywhere;max-height:20mm;overflow:hidden}header{min-height:0;overflow:hidden}p{margin:0;overflow-wrap:anywhere}header p,.metadata{font-size:7pt;line-height:1.25}.metadata p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dates,footer{flex-shrink:0}.dates{border-top:1px solid;border-bottom:1px solid;padding:2mm 0;font-size:8pt}.dates p{display:flex;justify-content:space-between;gap:1mm;line-height:1.5}.dates strong{font-size:9pt}footer{font-size:8pt}small{font-size:7pt}
-  .label-freneze{display:grid;grid-template-rows:auto 1fr auto 1fr;padding:4mm}.label-freneze h1{font-size:12pt}.label-freneze header p{margin-top:1mm}.label-freneze .metadata p{white-space:normal}.label-freneze .dates p{align-items:baseline;font-size:7pt;line-height:1.15}.label-freneze .dates strong{font-size:14pt}.label-freneze .dates .expiry-time{justify-content:flex-end}.label-freneze footer{align-self:end}
+  .label-freneze{display:grid;grid-template-rows:auto 1fr auto 1fr;padding:4mm}.label-freneze h1{font-size:7pt;line-height:1.3}.label-freneze header p{margin-top:1.8mm}.label-freneze .metadata p{white-space:normal;max-height:9mm}.label-freneze .dates p{align-items:center;font-size:7pt;line-height:1.25}.label-freneze .dates strong{font-size:14pt}.label-freneze .dates .expiry-time{justify-content:flex-end}.label-freneze footer{align-self:end}
   </style></head><body>${pages}</body></html>`
 }

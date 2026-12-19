@@ -16,6 +16,7 @@ export type EtiquetaTsplData = {
   quantidade?: number
   expiryFormat?: 'date' | 'datetime'
   layout?: 'freneze'
+  paperPitchMm?: number
 }
 
 function fmtDate(v: string | Date): string {
@@ -72,40 +73,73 @@ function productNameLines(value: string, maxLines = 5): string[] {
 
 const setup = ['SIZE 60 mm, 60 mm', 'GAP 2 mm, 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'CLS']
 
+// A impressora da Frêneze usa células de 12 × 24 pontos mesmo para a fonte 1.
+// A área útil de 416 pontos acomoda 34 caracteres na fonte 2 em escala normal.
+const columns = 34
+export const DEFAULT_PITCH_MM = 62
+export const PAPER_PITCHES_MM = [60, 61, 62, 63, 64, 65]
+
+export function frenezeTitle(value: string): string[] {
+  const name = value.trim().replace(/\s+/g, ' ')
+  const lines = wrapText(name, columns, 3)
+  // Em nomes de até 80 caracteres, uma palavra longa pode forçar uma quarta
+  // linha. Nesse caso, divida a palavra em vez de perder o final do produto.
+  if (name.length <= 3 * columns && lines.join(' ') !== name) {
+    return name.match(new RegExp(`.{1,${columns}}`, 'gu')) ?? []
+  }
+  return lines
+}
+
 function buildFrenezeTSPL(data: EtiquetaTsplData, includeMediaSettings: boolean): string {
+  // O passo inclui a etiqueta e o intervalo até a seguinte. Em modo contínuo
+  // o motor avança um passo por cópia, sem procurar o próximo vão no rolo.
+  const pitch = data.paperPitchMm ?? DEFAULT_PITCH_MM
+  if (!PAPER_PITCHES_MM.includes(pitch)) throw new Error('Confira o avanço do rolo de etiquetas.')
+  const copies = data.quantidade ?? 1
+  if (!Number.isSafeInteger(copies) || copies < 1 || copies > 500) throw new Error('Quantidade de cópias inválida.')
+  if (!data.nome.trim()) throw new Error('Informe o produto antes de imprimir.')
   const commands = includeMediaSettings
-    ? ['SIZE 60 mm, 60 mm', 'GAP 2 mm, 0 mm', 'OFFSET 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'CLS']
+    ? [`SIZE 60 mm, ${pitch} mm`, 'GAP 0 mm, 0 mm', 'SET TEAR OFF', 'OFFSET 0 mm', 'SET BUZZER OFF', 'DIRECTION 1', 'REFERENCE 0,0', 'CLS']
     : ['CLS']
   const left = 32
   const right = 448
-  const text = (value: string, x: number, y: number, font = 2, scale = 1) => {
-    commands.push(`TEXT ${x},${y},"${font}",0,${scale},${scale},"${value}"`)
+  const text = (value: string, x: number, y: number, scale = 1) => {
+    commands.push(`TEXT ${x},${y},"2",0,${scale},${scale},"${value}"`)
   }
   const rightText = (value: string, y: number, scale = 1) => {
-    text(value, right - value.length * 12 * scale, y, 2, scale)
+    text(value, right - value.length * 12 * scale, y, scale)
   }
-  const name = wrapText(ascii(data.nome).trim() || 'SEM NOME', 24, 4)
-  name.forEach((line, index) => text(line, left, 36 + index * 28, 1, 2))
-  const method = wrapText(ascii(data.metodo), 34, 2)
-  const methodY = 36 + name.length * 28 + 4
-  method.forEach((line, index) => text(line, left, methodY + index * 20))
-
+  const name = frenezeTitle(ascii(data.nome).trim() || 'SEM NOME')
+  const method = wrapText(ascii(data.metodo), columns, 2)
   const traceability = [data.marca && `Marca: ${data.marca}`, data.lote && `Lote: ${data.lote}`, inspectionText(data.sif, data.selo)]
     .filter(Boolean).join(' / ')
-  wrapText(ascii(traceability), 50, 2)
-    .forEach((line, index) => text(line, left, methodY + method.length * 20 + index * 12, 1))
+  const details = wrapText(ascii(traceability), columns, 7 - name.length - method.length)
+  const rows = name.length + method.length + details.length
+  let y = rows <= 4 ? 44 : 24
+  for (const line of name) {
+    text(line, left, y)
+    y += 28
+  }
+  y += rows <= 4 ? 14 : 6
+  for (const line of [...method, ...details]) {
+    text(line, left, y)
+    y += 28
+  }
 
   const expiry = new Date(data.validade)
-  commands.push(`BAR ${left},222,${right - left},2`)
-  text('Manipulacao', left, 233)
-  rightText(frenezeLabelDate.format(new Date(data.dataManipulacao)), 233)
-  text('Validade', left, 266)
-  rightText(frenezeLabelDate.format(expiry), 256, 2)
-  rightText(`ate ${frenezeLabelTime.format(expiry)}`, 299)
-  commands.push(`BAR ${left},326,${right - left},2`)
-  text(`Resp. ${ascii(data.respNome)}`.slice(0, 34), left, 395)
-  text(`#${data.id.slice(0, 6).toUpperCase()}`, left, 420, 1)
-  commands.push(`PRINT 1,${data.quantidade ?? 1}`)
+  const top = Math.max(158, y + 8)
+  commands.push(`BAR ${left},${top},${right - left},2`)
+  text('Manipulacao', left, top + 14)
+  rightText(frenezeLabelDate.format(new Date(data.dataManipulacao)), top + 14)
+  text('Validade', left, top + 62)
+  rightText(frenezeLabelDate.format(expiry), top + 50, 2)
+  rightText(`ate ${frenezeLabelTime.format(expiry)}`, top + 105)
+  commands.push(`BAR ${left},${top + 140},${right - left},2`)
+
+  const footer = Math.max(364, top + 152)
+  text(`Resp. ${ascii(data.respNome)}`.slice(0, columns), left, footer)
+  text(`#${data.id.slice(0, 6).toUpperCase()}`, left, footer + 30)
+  commands.push(`PRINT 1,${copies}`)
   return commands.join('\r\n') + '\r\n'
 }
 

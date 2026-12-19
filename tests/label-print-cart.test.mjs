@@ -85,6 +85,54 @@ test('modelo Frêneze imprime a validade ampliada, com ano e hora, e omite a cat
   assert.equal((html.match(/class="label label-freneze"/g) ?? []).length, 3)
 })
 
+test('Frêneze reserva espaço para o nome do arroz, conservação, datas e rodapé em células de 12 × 24 pontos', () => {
+  const rice = { ...label(1), layout: 'freneze', nome: 'ARROZ BRANCO TP1 - KG', validade: '2027-01-18T17:32:00Z' }
+  const command = tspl.buildTSPL(rice)
+  assert.match(command, /"2",0,1,1,"ARROZ BRANCO TP1 - KG"/)
+  assert.match(command, /"2",0,1,1,"Temperatura ambiente"/)
+  assert.match(command, /"2",0,2,2,"18\/01\/2027"/)
+  assert.match(command, /"ate 14:32"/)
+  for (const data of [
+    { ...rice, marca: null, lote: null, sif: null },
+    rice,
+    { ...rice, nome: 'AB'.repeat(40), metodo: 'Congelado abaixo de -18°C', marca: 'M'.repeat(120), lote: 'L'.repeat(80), sif: '123456' },
+    { ...rice, nome: 'PRODUTO '.repeat(30), metodo: 'Refrigerado até 4°C', respNome: 'Responsável '.repeat(10) },
+  ]) {
+    const boxes = []
+    for (const line of tspl.buildTSPL(data).split('\r\n')) {
+      if (line.startsWith('TEXT ')) {
+        const [, x, y, scaleX, scaleY, value] = line.match(/^TEXT (\d+),(\d+),"2",0,(\d+),(\d+),"(.*)"$/)
+        boxes.push({ x: +x, y: +y, right: +x + 12 * scaleX * value.length, bottom: +y + 24 * scaleY })
+      } else if (line.startsWith('BAR ')) {
+        const [x, y, width, height] = line.slice(4).split(',').map(Number)
+        boxes.push({ x, y, right: x + width, bottom: y + height })
+      }
+    }
+    for (const [index, box] of boxes.entries()) {
+      assert.ok(box.x >= 32 && box.right <= 448 && box.y >= 24 && box.bottom <= 448)
+      for (const other of boxes.slice(index + 1)) {
+        assert.ok(box.bottom + 4 <= other.y || other.bottom + 4 <= box.y || box.right + 4 <= other.x || other.right + 4 <= box.x)
+      }
+    }
+  }
+})
+
+test('Frêneze avança um passo por cópia, sem buscar o vão nem avançar papel para destacar', () => {
+  const item = { ...label(1), layout: 'freneze' }
+  const single = tspl.buildTSPL(item)
+  assert.match(single, /^SIZE 60 mm, 62 mm\r\nGAP 0 mm, 0 mm\r\nSET TEAR OFF/)
+  assert.deepEqual(single.match(/^PRINT .+/gm), ['PRINT 1,1'])
+  const labels = [item, { ...label(2, 4), layout: 'freneze' }].map(entry => ({ ...entry, paperPitchMm: 63 }))
+  const url = model.batchBluetoothUrl(labels)
+  const batch = Buffer.from(new URL(url).searchParams.get('data'), 'base64').toString()
+  assert.deepEqual(batch.match(/^SIZE .+/gm), ['SIZE 60 mm, 63 mm'])
+  assert.deepEqual(batch.match(/^PRINT .+/gm), ['PRINT 1,1', 'PRINT 1,4'])
+  assert.doesNotMatch(batch, /^(?:FEED|FORMFEED|BACKFEED|HOME|GAPDETECT|AUTODETECT)\b/m)
+  assert.throws(() => tspl.buildTSPL({ ...item, quantidade: 0 }))
+  assert.throws(() => tspl.buildTSPL({ ...item, paperPitchMm: 124 }))
+  assert.throws(() => tspl.buildTSPL({ ...item, nome: ' ' }))
+})
+
 function harness({ role = 'cozinheiro', rows, products = [], failure = false } = {}) {
   let calls = 0
   const db = { schema() { return this }, from(table) { return { select(fields) { if (table === 'labels' && fields.includes('ingredients(')) throw new Error('PGRST200: relação entre schemas indisponível'); return this }, in(key, ids) { return Promise.resolve({ data: table === 'labels' ? (rows ?? [{ ...label(1), status: 'ativa', metodo_conservacao: 'Refrigerado até 4°C', data_manipulacao: '2026-12-01T13:00:00Z', validade: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString(), responsavel_nome: 'Nome salvo' }]).filter(row => ids.includes(row.id)) : products.filter(product => ids.includes(product.id)), error: failure ? { message: 'db error' } : null }) } } } }

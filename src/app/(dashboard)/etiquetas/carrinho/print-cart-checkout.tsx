@@ -10,7 +10,7 @@ import { openLabelPrintWindow, printLabelsInWindow } from '@/lib/label-print-bro
 import { misePrintLoginPath } from '@/lib/mise-print'
 
 export function PrintCartCheckout({ embedded }: {
-  embedded?: { bluetooth: boolean; printerReady: boolean; printerBusy?: boolean; choosePrinter?: () => void }
+  embedded?: { bluetooth: boolean; paperPitchMm: number; printerReady: boolean; printerBusy?: boolean; choosePrinter?: () => void }
 } = {}) {
   const cart = usePrintCart()
   const [sending, setSending] = useState(false)
@@ -45,7 +45,7 @@ export function PrintCartCheckout({ embedded }: {
       if (!response.ok || !result) { setBlockedIds(result?.blockedIds ?? []); throw new Error(result?.error || 'Não foi possível preparar a impressão. Tente novamente.') }
       let labels: PrintableLabel[] = result.labels
       if (!Array.isArray(labels) || labels.length !== cart.items.length) throw new Error('Não foi possível confirmar todas as etiquetas do lote.')
-      if (embedded) labels = labels.map(label => ({ ...label, layout: 'freneze' }))
+      if (embedded) labels = labels.map(label => ({ ...label, layout: 'freneze', paperPitchMm: embedded.paperPitchMm }))
       if (mode === 'bluetooth') {
         window.location.href = batchBluetoothUrl(labels)
         setNotice('Lote enviado para abrir no MISE Print. Confira a impressão antes de limpar o carrinho.')
