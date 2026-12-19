@@ -7,6 +7,7 @@ import { usePrintCart } from '@/components/labels/print-cart'
 import { PrintCartCheckout } from '@/app/(dashboard)/etiquetas/carrinho/print-cart-checkout'
 import { buildTSPL, tsplToBase64, type EtiquetaTsplData } from '@/lib/etiqueta-tspl'
 import { inspectionText } from '@/lib/label-expiry'
+import { categoryForPrintProduct } from '@/lib/mise-print-category'
 import { MISE_PRINT_API, MISE_PRINT_NAME, MISE_PRINT_UNIT, misePrintLoginPath, type PrintDates, type PrintProduct, type PrintResponsavel } from '@/lib/mise-print'
 import { calculateExpiry, CONSERVATION_METHODS, FOOD_CATEGORIES, getDefaultConservationMethod, getShelfLifeRule } from '@/lib/shelf-life'
 import { ProductPicker } from './product-picker'
@@ -121,8 +122,9 @@ export function PrintScreen({ responsaveis, products, recent = [], demo = false 
     changeField()
     setSelectedProduct(item)
     setNome(item.nome)
-    const method = item.metodo_conservacao || getDefaultConservationMethod(item.categoria_anvisa)
-    setCategoryChoice(item.categoria_anvisa || (method === AMBIENT ? 'sem_categoria' : ''))
+    const category = categoryForPrintProduct(item, products ?? [])
+    const method = item.metodo_conservacao || (item.categoria_anvisa ? getDefaultConservationMethod(category) : '')
+    setCategoryChoice(category)
     setMetodo(method)
   }
 
