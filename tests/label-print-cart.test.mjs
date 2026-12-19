@@ -66,7 +66,7 @@ function harness({ role = 'cozinheiro', rows, products = [], failure = false } =
     '@/lib/label-print-cart': model, '@/lib/label-expiry': expiry,
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options.status, headers: options.headers }) } },
   })
-  return { calls: () => calls, post: (items = [label(1)]) => api.POST({ json: async () => ({ items }) }) }
+  return { calls: () => calls, post: (items = [label(1)]) => api.POST({ nextUrl: new URL('http://localhost/api/labels/print-batch'), json: async () => ({ items }) }) }
 }
 
 test('lote exige sessão e valida todo o pedido antes de consultar o banco', async () => {
@@ -112,11 +112,18 @@ test('checkout mostra produtos de grupos diferentes, quantidades e os dois modos
     'next/link': { default: props => React.createElement('a', props) },
     '@/components/labels/print-cart': { usePrintCart: () => ({ items: [label(1, 2), label(2, 3)], ready: true, error: '' }) },
     '@/lib/label-print-cart': model,
+    '@/lib/mise-print': loadTs('src/lib/mise-print.ts'),
   })
   const html = renderToStaticMarkup(React.createElement(PrintCartCheckout))
   assert.match(html, /Produto 1/); assert.match(html, /Produto 2/)
   assert.match(html, /5 cópia/); assert.match(html, /value="2"/); assert.match(html, /value="3"/)
   assert.match(html, /Imprimir tudo \(Bluetooth\)/); assert.match(html, /Imprimir pelo navegador/)
+  const embedded = renderToStaticMarkup(React.createElement(PrintCartCheckout, {
+    embedded: { bluetooth: true, printerReady: false },
+  }))
+  assert.match(embedded, /Aumentar cópias/)
+  assert.match(embedded, /Selecione a impressora Bluetooth/)
+  assert.doesNotMatch(embedded, /<input|Imprimir pelo navegador|href=/)
 })
 
 

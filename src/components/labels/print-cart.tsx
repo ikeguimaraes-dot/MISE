@@ -15,7 +15,11 @@ type CartContext = {
 const Context = createContext<CartContext | null>(null)
 export function usePrintCart() { return useContext(Context) }
 
-export function PrintCartProvider({ employeeId, children }: { employeeId: string; children: ReactNode }) {
+export function PrintCartProvider({ employeeId, children, showShortcut = true }: {
+  employeeId: string
+  children: ReactNode
+  showShortcut?: boolean
+}) {
   const [items, setItems] = useState<PrintCartItem[]>([])
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
@@ -49,7 +53,7 @@ export function PrintCartProvider({ employeeId, children }: { employeeId: string
   const total = items.reduce((sum, item) => sum + item.quantidade, 0)
   return <Context.Provider value={{ items, ready, error, add, quantity: (id, quantidade) => { update(current.current.map(item => item.id === id ? { ...item, quantidade } : item)) }, remove: id => { update(current.current.filter(item => item.id !== id)) }, clear: () => { update([]) } }}>
     {children}
-    {ready && total > 0 && <div className="fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-ember/40 bg-surface p-3 shadow-xl">
+    {showShortcut && ready && total > 0 && <div className="fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-ember/40 bg-surface p-3 shadow-xl">
       <Link href="/etiquetas/carrinho" className="flex min-h-10 items-center gap-3 text-sm font-semibold text-ember"><ShoppingCart size={20} />Carrinho · {total} etiqueta{total !== 1 ? 's' : ''}</Link>
       {error && <p role="alert" className="mt-2 max-w-xs text-xs text-alert-bright">{error}</p>}
     </div>}

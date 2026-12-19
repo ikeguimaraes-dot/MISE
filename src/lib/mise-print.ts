@@ -10,6 +10,8 @@ export type PrintProduct = {
   nome: string
   codigo: string | null
   marca: string | null
+  lote?: string | null
+  sif?: string | null
   categoria_anvisa: string | null
   metodo_conservacao: string | null
 }

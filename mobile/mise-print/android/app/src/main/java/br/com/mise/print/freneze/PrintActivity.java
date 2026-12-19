@@ -43,8 +43,7 @@ import java.util.concurrent.Executors;
 
 public final class PrintActivity extends Activity {
     private static final String ORIGIN = "https://mise-backoffice-nine.vercel.app";
-    private static final String START_PATH = "/etiquetas";
-    private static final String LEGACY_PRINT_PATH = "/mise-print/freneze";
+    private static final String START_PATH = "/mise-print/freneze";
     private static final String PRINTER_ADDRESS = "printer_address";
     private static final int BLUETOOTH_PERMISSION = 1;
     private static final int ENABLE_BLUETOOTH = 2;
@@ -79,8 +78,6 @@ public final class PrintActivity extends Activity {
         LinearLayout toolbar = new LinearLayout(this);
         root.addView(toolbar, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        toolbar.addView(toolbarButton("Etiquetas", () -> openModule(START_PATH)));
-        toolbar.addView(toolbarButton("Carrinho", () -> openModule("/etiquetas/carrinho")));
         printerButton = toolbarButton("Selecionar impressora", this::configurePrinter);
         printerButton.setSingleLine(true);
         printerButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -88,6 +85,7 @@ public final class PrintActivity extends Activity {
 
         labelPrintPolicy = loadLabelPrintPolicy();
         webView = createWebView();
+        webView.getSettings().setUserAgentString(webView.getSettings().getUserAgentString() + " MISEPrintAndroid/1.0.2");
         webView.getSettings().setSupportMultipleWindows(true);
         root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
@@ -101,7 +99,7 @@ public final class PrintActivity extends Activity {
                     if (isPrintScreen()) handlePrintLink(url.toString());
                     return true;
                 }
-                if (trustedOrigin(url)) return false;
+                if (trustedOrigin(url)) return !isAppPage(url);
                 return openOutsideApp(request);
             }
 
@@ -145,6 +143,7 @@ public final class PrintActivity extends Activity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            toolbar.setVisibility(android.view.View.GONE);
             WebViewCompat.addWebMessageListener(webView, "MisePrinter", Collections.singleton(ORIGIN),
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
                     if (!isMainFrame || !trustedOrigin(sourceOrigin) || !isPrintScreen()) return;
@@ -164,7 +163,9 @@ public final class PrintActivity extends Activity {
                     }
                 });
         }
-        if (state == null || webView.restoreState(state) == null) webView.loadUrl(ORIGIN + START_PATH);
+        boolean restored = state != null && webView.restoreState(state) != null;
+        String current = webView.getUrl();
+        if (!restored || current == null || !isAppPage(Uri.parse(current))) webView.loadUrl(ORIGIN + START_PATH);
     }
 
     private Button toolbarButton(String title, Runnable action) {
@@ -174,12 +175,6 @@ public final class PrintActivity extends Activity {
         button.setText(title);
         button.setOnClickListener(view -> action.run());
         return button;
-    }
-
-    private void openModule(String path) {
-        Uri current = Uri.parse(webView.getUrl() == null ? "" : webView.getUrl());
-        if ("/login".equals(current.getPath()) || "/pin-login".equals(current.getPath())) return;
-        webView.loadUrl(ORIGIN + path);
     }
 
     private WebView createWebView() {
@@ -242,10 +237,12 @@ public final class PrintActivity extends Activity {
         String current = webView.getUrl();
         if (current == null) return false;
         Uri url = Uri.parse(current);
-        String path = url.getPath();
-        return trustedOrigin(url) && path != null &&
-            (path.equals(LEGACY_PRINT_PATH) || path.equals("/etiquetas") || path.startsWith("/etiquetas/") ||
-                path.equals("/validades") || path.startsWith("/validades/"));
+        return trustedOrigin(url) && START_PATH.equals(url.getPath());
+    }
+
+    private static boolean isAppPage(Uri uri) {
+        String path = uri.getPath();
+        return trustedOrigin(uri) && (START_PATH.equals(path) || "/login".equals(path) || "/pin-login".equals(path));
     }
 
     private static boolean trustedOrigin(Uri uri) {
@@ -455,12 +452,6 @@ public final class PrintActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         webView.saveState(outState);
         super.onSaveInstanceState(outState);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
     }
 
     @Override

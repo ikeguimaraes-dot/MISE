@@ -23,7 +23,7 @@ export async function misePrintContext() {
     throw new MisePrintError('Seu acesso não está vinculado à unidade Frêneze.', 403)
   }
 
-  return { db, unitId: unit.data.id as string, employeeId: session.employeeId }
+  return { db, unitId: unit.data.id as string, employeeId: session.employeeId, session }
 }
 
 export async function misePrintResponsaveis(
@@ -49,7 +49,7 @@ export async function misePrintProducts(
   const pageSize = 500
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await db.from('ingredients')
-      .select('id, nome, codigo, marca, categoria_anvisa, metodo_conservacao')
+      .select('id, nome, codigo, marca, lote, sif, categoria_anvisa, metodo_conservacao')
       .eq('ativo', true)
       .order('nome')
       .order('id')
@@ -58,4 +58,19 @@ export async function misePrintProducts(
     products.push(...data)
     if (data.length < pageSize) return products
   }
+}
+
+export async function misePrintRecentLabels({ db, unitId, session }: Awaited<ReturnType<typeof misePrintContext>>) {
+  let query = db.schema('mise').from('labels')
+    .select('id, nome, created_at')
+    .eq('unit_id', unitId)
+    .order('created_at', { ascending: false })
+    .limit(12)
+  if (session.role !== 'admin') {
+    const now = new Date()
+    query = query.eq('status', 'ativa').gt('validade', now.toISOString())
+      .gt('created_at', new Date(now.getTime() - 3 * 3600000).toISOString())
+  }
+  const { data, error } = await query
+  return error ? null : data
 }

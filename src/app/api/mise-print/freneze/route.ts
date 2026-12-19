@@ -24,7 +24,14 @@ export async function POST(request: Request) {
       throw new MisePrintError('Confira o nome, a categoria e a conservação do produto.', 422)
     }
 
-    const respond = (data: PrintDates & { id?: string; responsavel?: string }) => Response.json(data)
+    const respond = (data: PrintDates & {
+      id?: string
+      responsavel?: string
+      marca?: string | null
+      lote?: string | null
+      sif?: string | null
+      selo?: string | null
+    }) => Response.json(data)
     const responsavelId = body?.responsavelId
     const id = body?.id
     let responsavel
@@ -33,7 +40,7 @@ export async function POST(request: Request) {
         throw new MisePrintError('Selecione um responsável antes de imprimir.', 422)
       }
       const previous = await db.schema('mise').from('labels')
-        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade')
+        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade, marca, lote, sif, selo')
         .eq('id', id).maybeSingle()
       if (previous.error) throw new MisePrintError('Não foi possível conferir a etiqueta. Tente novamente.', 503)
       if (previous.data) {
@@ -43,7 +50,8 @@ export async function POST(request: Request) {
             (productId != null && label.ingredient_id !== productId)) {
           throw new MisePrintError('Confirme os dados da etiqueta novamente.', 409)
         }
-        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade })
+        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade,
+          marca: label.marca, lote: label.lote, sif: label.sif, selo: label.selo })
       }
       const people = await misePrintResponsaveis(context, responsavelId)
       responsavel = people[0]
@@ -52,7 +60,7 @@ export async function POST(request: Request) {
 
     // The existing label workflow applies registered category and product-specific shelf-life caps.
     const matchName = nome.replace(/[\\%_]/g, '\\$&')
-    const query = db.from('ingredients').select('id, nome, categoria_anvisa, metodo_conservacao, prazo_validade_horas').eq('ativo', true)
+    const query = db.from('ingredients').select('id, nome, marca, lote, sif, categoria_anvisa, metodo_conservacao, prazo_validade_horas').eq('ativo', true)
     const products = await (productId ? query.eq('id', productId) : query.ilike('nome', matchName).limit(2))
     if (products.error) throw new MisePrintError('Não foi possível consultar o produto. Tente novamente.', 503)
     if (products.data.length > 1) {
@@ -82,15 +90,16 @@ export async function POST(request: Request) {
         : message, 422)
     }
 
-    if (!responsavel) return respond({ dataManipulacao, validade })
+    const metadata = { marca: product?.marca ?? null, lote: product?.lote ?? null, sif: product?.sif ?? null, selo: product?.sif ? 'SIF' : null }
+    if (!responsavel) return respond({ dataManipulacao, validade, ...metadata })
 
     const { error } = await db.schema('mise').from('labels').insert({
       id, unit_id: unitId, employee_id: employeeId, responsavel_id: responsavel.id,
       responsavel_nome: responsavel.nome, ingredient_id: product?.id ?? null, tipo: 'ingrediente',
-      nome, metodo_conservacao: metodo, data_manipulacao: dataManipulacao, validade, status: 'ativa',
+      nome, metodo_conservacao: metodo, data_manipulacao: dataManipulacao, validade, status: 'ativa', ...metadata,
     })
     if (error) throw new MisePrintError('Não foi possível confirmar o registro da etiqueta. Tente novamente.', 503)
-    return respond({ id, responsavel: responsavel.nome, dataManipulacao, validade })
+    return respond({ id, responsavel: responsavel.nome, dataManipulacao, validade, ...metadata })
   } catch (error) {
     const known = error instanceof MisePrintError
     return Response.json(
