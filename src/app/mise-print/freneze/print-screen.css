@@ -61,6 +61,25 @@
 .mp-form button.mp-reset { background: transparent; color: #f7f6ee; border: 1px solid #777a6a; }
 .mp-shell :focus-visible { outline: 2px solid #ffd399; outline-offset: 2px; }
 .mp-error { color: #ffb9a9; margin: 6px 0; font-size: .875rem; }
+.mp-product-picker { position: relative; min-width: 0; }
+.mp-product-results, .mp-product-empty {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  margin: -2px 0 0;
+  border: 1px solid #777a6a;
+  border-radius: 8px;
+  background: #303329;
+  box-shadow: 0 5px 16px #0008;
+}
+.mp-product-results { list-style: none; padding: 0; max-height: min(190px, 42dvh); overflow-y: auto; }
+.mp-product-results li { display: grid; align-content: center; min-height: 44px; padding: 6px 10px; cursor: pointer; overflow-wrap: anywhere; }
+.mp-product-results li + li { border-top: 1px solid #777a6a55; }
+.mp-product-results li:hover, .mp-product-results li[aria-selected='true'] { background: #515442; }
+.mp-product-results small { font-size: .75rem; color: #e3e5d7; }
+.mp-product-empty { padding: 8px 10px; font-size: .875rem; }
+.mp-form button.mp-product-retry { display: inline; width: auto; background: none; color: inherit; text-decoration: underline; }
 
 @media (orientation: landscape) and (min-width: 560px) {
   .mp-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }

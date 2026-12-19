@@ -5,6 +5,14 @@ export const MISE_PRINT_NAME = 'MISE Print Frêneze'
 export const PRODUCT_NAME_LIMIT = 80
 
 export type PrintResponsavel = { id: string; nome: string }
+export type PrintProduct = {
+  id: string
+  nome: string
+  codigo: string | null
+  marca: string | null
+  categoria_anvisa: string | null
+  metodo_conservacao: string | null
+}
 
 export type PrintDates = {
   dataManipulacao: string

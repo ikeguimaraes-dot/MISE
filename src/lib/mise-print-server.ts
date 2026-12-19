@@ -1,6 +1,6 @@
 import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
-import { MISE_PRINT_UNIT, type PrintResponsavel } from '@/lib/mise-print'
+import { MISE_PRINT_UNIT, type PrintProduct, type PrintResponsavel } from '@/lib/mise-print'
 
 export class MisePrintError extends Error {
   constructor(message: string, public status: number) {
@@ -40,4 +40,22 @@ export async function misePrintResponsaveis(
   const { data, error } = await query
   if (error) throw new MisePrintError('Não foi possível carregar os responsáveis da unidade.', 503)
   return data.map(({ id, nome }) => ({ id, nome }))
+}
+
+export async function misePrintProducts(
+  { db }: Awaited<ReturnType<typeof misePrintContext>>,
+): Promise<PrintProduct[] | null> {
+  const products: PrintProduct[] = []
+  const pageSize = 500
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db.from('ingredients')
+      .select('id, nome, codigo, marca, categoria_anvisa, metodo_conservacao')
+      .eq('ativo', true)
+      .order('nome')
+      .order('id')
+      .range(offset, offset + pageSize - 1)
+    if (error) return null
+    products.push(...data)
+    if (data.length < pageSize) return products
+  }
 }

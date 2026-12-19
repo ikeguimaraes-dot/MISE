@@ -14,6 +14,10 @@ export async function POST(request: Request) {
     const nome = typeof body?.nome === 'string' ? body.nome.trim().replace(/\s+/g, ' ') : ''
     const categoria = typeof body?.categoria === 'string' ? body.categoria : ''
     const metodo = body?.metodo
+    const productId = body?.productId
+    if (productId != null && (typeof productId !== 'string' || !UUID.test(productId))) {
+      throw new MisePrintError('Selecione novamente o produto no catálogo.', 422)
+    }
     if (!nome || nome.length > PRODUCT_NAME_LIMIT ||
         !(FOOD_CATEGORIES.some(food => food.value === categoria) || usesAmbientFallback(categoria, metodo)) ||
         !CONSERVATION_METHODS.some(method => method.value === metodo)) {
@@ -29,13 +33,14 @@ export async function POST(request: Request) {
         throw new MisePrintError('Selecione um responsável antes de imprimir.', 422)
       }
       const previous = await db.schema('mise').from('labels')
-        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, nome, metodo_conservacao, data_manipulacao, validade')
+        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade')
         .eq('id', id).maybeSingle()
       if (previous.error) throw new MisePrintError('Não foi possível conferir a etiqueta. Tente novamente.', 503)
       if (previous.data) {
         const label = previous.data
         if (label.employee_id !== employeeId || label.unit_id !== unitId ||
-            label.responsavel_id !== responsavelId || label.nome !== nome || label.metodo_conservacao !== metodo) {
+            label.responsavel_id !== responsavelId || label.nome !== nome || label.metodo_conservacao !== metodo ||
+            (productId != null && label.ingredient_id !== productId)) {
           throw new MisePrintError('Confirme os dados da etiqueta novamente.', 409)
         }
         return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade })
@@ -47,13 +52,16 @@ export async function POST(request: Request) {
 
     // The existing label workflow applies registered category and product-specific shelf-life caps.
     const matchName = nome.replace(/[\\%_]/g, '\\$&')
-    const products = await db.from('ingredients').select('id, categoria_anvisa, metodo_conservacao, prazo_validade_horas')
-      .eq('ativo', true).ilike('nome', matchName).limit(2)
+    const query = db.from('ingredients').select('id, nome, categoria_anvisa, metodo_conservacao, prazo_validade_horas').eq('ativo', true)
+    const products = await (productId ? query.eq('id', productId) : query.ilike('nome', matchName).limit(2))
     if (products.error) throw new MisePrintError('Não foi possível consultar o produto. Tente novamente.', 503)
     if (products.data.length > 1) {
-      throw new MisePrintError('Há mais de um produto cadastrado com esse nome. Confira o cadastro no MISE.', 422)
+      throw new MisePrintError('Há mais de um produto com esse nome. Selecione o produto na lista.', 422)
     }
     const product = products.data[0]
+    if (productId && (!product || product.nome.trim().replace(/\s+/g, ' ') !== nome)) {
+      throw new MisePrintError('O cadastro do produto mudou. Atualize a tela e selecione o produto novamente.', 422)
+    }
     if (product?.categoria_anvisa && product.categoria_anvisa !== categoria) {
       const label = FOOD_CATEGORIES.find(food => food.value === product.categoria_anvisa)?.label
       throw new MisePrintError(label ? `A categoria cadastrada para esse produto é “${label}”.` : 'Confira a categoria cadastrada para esse produto no MISE.', 422)

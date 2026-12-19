@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
-import { MISE_PRINT_API, MISE_PRINT_NAME, MISE_PRINT_UNIT, PRODUCT_NAME_LIMIT, misePrintLoginPath, type PrintDates, type PrintResponsavel } from '@/lib/mise-print'
+import { MISE_PRINT_API, MISE_PRINT_NAME, MISE_PRINT_UNIT, misePrintLoginPath, type PrintDates, type PrintProduct, type PrintResponsavel } from '@/lib/mise-print'
 import { calculateExpiry, CONSERVATION_METHODS, FOOD_CATEGORIES, getDefaultConservationMethod, getShelfLifeRule } from '@/lib/shelf-life'
+import { ProductPicker } from './product-picker'
 
 const AMBIENT = 'Temperatura ambiente'
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' })
@@ -23,8 +24,13 @@ type NativePrintWindow = Window & {
   webkit?: { messageHandlers?: { misePrint?: { postMessage: (data: IOSLabel) => void } } }
 }
 
-export function PrintScreen({ responsaveis, demo = false }: { responsaveis: PrintResponsavel[]; demo?: boolean }) {
+export function PrintScreen({ responsaveis, products, demo = false }: {
+  responsaveis: PrintResponsavel[]
+  products: PrintProduct[] | null
+  demo?: boolean
+}) {
   const [nome, setNome] = useState('')
+  const [selectedProduct, setSelectedProduct] = useState<PrintProduct | null>(null)
   const [categoryChoice, setCategoryChoice] = useState('')
   const [metodo, setMetodo] = useState('')
   const [responsavelId, setResponsavel] = useState('')
@@ -36,10 +42,11 @@ export function PrintScreen({ responsaveis, demo = false }: { responsaveis: Prin
   const inFlight = useRef(false)
 
   const product = nome.trim().replace(/\s+/g, ' ')
+  const productId = selectedProduct?.id
   const categoria = categoryChoice === 'sem_categoria' ? '' : categoryChoice
   const categoryLabel = FOOD_CATEGORIES.find(food => food.value === categoria)?.label
   const responsavel = responsaveis.find(person => person.id === responsavelId)
-  const key = JSON.stringify([product, categoryChoice, metodo])
+  const key = JSON.stringify([productId, product, categoryChoice, metodo])
   const currentRule = rule?.key === key ? rule : null
   const readyForRule = Boolean(product && categoryChoice && metodo)
 
@@ -57,7 +64,7 @@ export function PrintScreen({ responsaveis, demo = false }: { responsaveis: Prin
         const response = await fetch(`${MISE_PRINT_API}?preview=1`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nome: product, categoria, metodo }),
+          body: JSON.stringify({ nome: product, productId, categoria, metodo }),
           signal: controller.signal,
         })
         const data = await response.json()
@@ -72,12 +79,21 @@ export function PrintScreen({ responsaveis, demo = false }: { responsaveis: Prin
       }
     }, 220)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [readyForRule, key, product, categoria, metodo, demo])
+  }, [readyForRule, key, product, productId, categoria, metodo, demo])
 
   function changeField() {
     requestId.current = undefined
     setSaved(null)
     setSubmitError('')
+  }
+
+  function chooseProduct(item: PrintProduct) {
+    changeField()
+    setSelectedProduct(item)
+    setNome(item.nome)
+    const method = item.metodo_conservacao || getDefaultConservationMethod(item.categoria_anvisa)
+    setCategoryChoice(item.categoria_anvisa || (method === AMBIENT ? 'sem_categoria' : ''))
+    setMetodo(method)
   }
 
   function sendToPrinter(label: SavedLabel) {
@@ -117,7 +133,7 @@ export function PrintScreen({ responsaveis, demo = false }: { responsaveis: Prin
       const response = await fetch(MISE_PRINT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome: product, categoria, metodo, responsavelId, id: requestId.current }),
+        body: JSON.stringify({ nome: product, productId, categoria, metodo, responsavelId, id: requestId.current }),
       })
       const data = await response.json()
       if (response.status === 401) {
@@ -169,15 +185,22 @@ export function PrintScreen({ responsaveis, demo = false }: { responsaveis: Prin
         <form className="mp-form" aria-label={MISE_PRINT_NAME} onSubmit={handlePrint} aria-busy={submitting}>
           <fieldset disabled={submitting}>
             <label htmlFor="mp-product">Nome do produto</label>
-            <input id="mp-product" name="nome" value={nome} maxLength={PRODUCT_NAME_LIMIT}
-              placeholder="Ex. Molho de tomate" required onChange={event => { changeField(); setNome(event.target.value) }} />
+            <ProductPicker products={products} value={nome} onSelect={chooseProduct} onChange={value => {
+              changeField()
+              setNome(value)
+              if (selectedProduct) {
+                setSelectedProduct(null)
+                setCategoryChoice('')
+                setMetodo('')
+              }
+            }} />
 
             <label htmlFor="mp-category">Categoria</label>
             <select id="mp-category" name="categoria" value={categoryChoice} required onChange={event => {
               changeField()
               const value = event.target.value
               setCategoryChoice(value)
-              setMetodo(value === 'sem_categoria' ? AMBIENT : getDefaultConservationMethod(value))
+              setMetodo(value === 'sem_categoria' ? AMBIENT : selectedProduct?.metodo_conservacao || getDefaultConservationMethod(value))
             }}>
               <option value="">Selecione a categoria</option>
               {FOOD_CATEGORIES.map(food => <option key={food.value} value={food.value}>{food.label}</option>)}
@@ -204,7 +227,7 @@ export function PrintScreen({ responsaveis, demo = false }: { responsaveis: Prin
             {submitting ? 'Preparando…' : saved ? 'Imprimir novamente' : 'Imprimir etiqueta'}
           </button>
           {saved && <button className="mp-reset" type="button" disabled={submitting} onClick={() => {
-            changeField(); setNome(''); setCategoryChoice(''); setMetodo(''); setResponsavel('')
+            changeField(); setNome(''); setSelectedProduct(null); setCategoryChoice(''); setMetodo(''); setResponsavel('')
             document.getElementById('mp-product')?.focus()
           }}>Nova etiqueta</button>}
         </form>
