@@ -19,7 +19,8 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname === '/api/auth/pin-logout' ||
     // MISE Print handles access and returns to the unit screen after sign-in.
     request.nextUrl.pathname === '/mise-print/freneze' ||
-    request.nextUrl.pathname === '/api/mise-print/freneze'
+    request.nextUrl.pathname === '/api/mise-print/freneze' ||
+    request.nextUrl.pathname === '/api/mise-print/freneze/groups'
   ) {
     return NextResponse.next()
   }

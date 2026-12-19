@@ -9,6 +9,7 @@ export type PrintProduct = {
   id: string
   nome: string
   codigo: string | null
+  group_id?: string | null
   marca: string | null
   lote?: string | null
   sif?: string | null
@@ -16,9 +17,12 @@ export type PrintProduct = {
   metodo_conservacao: string | null
 }
 
+export type PrintGroup = { id: string; name: string; parent_id: string | null }
+
 export type PrintDates = {
   dataManipulacao: string
   validade: string
+  validadePadrao?: string
 }
 
 export function misePrintLoginPath() {

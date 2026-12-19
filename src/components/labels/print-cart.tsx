@@ -8,6 +8,7 @@ import { addPrintCartItem, validatePrintCart, type PrintCartItem } from '@/lib/l
 type CartContext = {
   items: PrintCartItem[]; ready: boolean; error: string
   add: (item: PrintCartItem) => boolean
+  addMany: (entries: PrintCartItem[]) => boolean
   quantity: (id: string, value: number) => void
   remove: (id: string) => void
   clear: () => void
@@ -45,13 +46,13 @@ export function PrintCartProvider({ employeeId, children, showShortcut = true }:
       return true
     } catch (error) { setError(error instanceof Error ? error.message : 'Não foi possível atualizar o carrinho.'); return false }
   }
-  function add(item: PrintCartItem) {
+  function addMany(entries: PrintCartItem[]) {
     if (!ready) return false
-    try { return update(addPrintCartItem(current.current, item)) }
+    try { return update(entries.reduce(addPrintCartItem, current.current)) }
     catch (error) { setError(error instanceof Error ? error.message : 'Não foi possível adicionar a etiqueta.'); return false }
   }
   const total = items.reduce((sum, item) => sum + item.quantidade, 0)
-  return <Context.Provider value={{ items, ready, error, add, quantity: (id, quantidade) => { update(current.current.map(item => item.id === id ? { ...item, quantidade } : item)) }, remove: id => { update(current.current.filter(item => item.id !== id)) }, clear: () => { update([]) } }}>
+  return <Context.Provider value={{ items, ready, error, add: item => addMany([item]), addMany, quantity: (id, quantidade) => { update(current.current.map(item => item.id === id ? { ...item, quantidade } : item)) }, remove: id => { update(current.current.filter(item => item.id !== id)) }, clear: () => { update([]) } }}>
     {children}
     {showShortcut && ready && total > 0 && <div className="fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-ember/40 bg-surface p-3 shadow-xl">
       <Link href="/etiquetas/carrinho" className="flex min-h-10 items-center gap-3 text-sm font-semibold text-ember"><ShoppingCart size={20} />Carrinho · {total} etiqueta{total !== 1 ? 's' : ''}</Link>

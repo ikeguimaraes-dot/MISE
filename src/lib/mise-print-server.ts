@@ -49,7 +49,7 @@ export async function misePrintProducts(
   const pageSize = 500
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await db.from('ingredients')
-      .select('id, nome, codigo, marca, lote, sif, categoria_anvisa, metodo_conservacao')
+      .select('id, nome, codigo, marca, lote, sif, categoria_anvisa, metodo_conservacao, group_id')
       .eq('ativo', true)
       .order('nome')
       .order('id')

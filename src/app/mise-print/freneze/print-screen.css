@@ -141,3 +141,45 @@
   .mp-shell, .mp-workspace, .mp-preview { display: block; position: static; min-height: 0; margin: 0; padding: 0; background: transparent; }
   .mp-label { width: 60mm; height: 60mm; padding: 4mm; border-radius: 0; overflow: hidden; break-inside: avoid; }
 }
+
+.mp-groups-trigger { flex: none; }
+.mp-expiry-control { display: flex; align-items: start; gap: 8px; }
+.mp-expiry-control input { min-width: 0; }
+.mp-form button.mp-use-default { flex: none; width: auto; padding-inline: 10px; margin: 0; background: transparent; color: #ffd399; border: 1px solid #777a6a; font-size: .8125rem; }
+.mp-form-help { color: #d6d8c9; font-size: .8125rem; }
+.mp-form-help:empty { display: none; }
+.mp-form-quantity { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: .875rem; font-weight: 640; margin-block: 4px; }
+.mp-print-options { display: grid; gap: 5px 12px; }
+.mp-print-options > div { min-width: 0; }
+.mp-expiry-control input[type="date"] { text-align: left; min-inline-size: 7rem; }
+.mp-quantity { display: flex; align-items: center; gap: 5px; }
+.mp-quantity input[type="number"] { appearance: textfield; width: 58px; min-height: 44px; padding: 4px; margin: 0; text-align: center; border: 1px solid #777a6a; border-radius: 8px; background: #303329; color: #fff; font-size: 16px; }
+.mp-quantity input::-webkit-inner-spin-button, .mp-quantity input::-webkit-outer-spin-button { appearance: none; }
+.mp-form .mp-quantity button { width: 44px; min-height: 44px; margin: 0; background: transparent; color: #f7f6ee; }
+.mp-groups-dialog { width: min(calc(100% - 24px), 670px); }
+.mp-group-fields, .mp-group-manage form { display: grid; gap: 7px; min-width: 0; }
+.mp-group-fields label { font-size: .875rem; font-weight: 640; }
+.mp-group-fields :is(select, input:not([type="checkbox"], [type="number"])) { width: 100%; min-height: 44px; padding: 7px 10px; border: 1px solid #777a6a; border-radius: 8px; background: #303329; color: #fff; font-size: 16px; }
+.mp-group-fields p { font-size: .875rem; }
+.mp-group-manage { padding-block: 8px; border-block: 1px solid #777a6a; }
+.mp-group-manage summary { cursor: pointer; padding-block: 5px; font-size: .875rem; }
+.mp-group-manage form { margin-block: 10px; }
+.mp-group-manage form + form { padding-top: 10px; border-top: 1px solid #777a6a55; }
+.mp-group-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 12px; border: 1px solid #777a6a; border-radius: 8px; font-size: .875rem; }
+.mp-group-button:disabled { opacity: .55; }
+.mp-group-primary { background: #f3a657; color: #211a13; border-color: #f3a657; font-weight: 730; }
+.mp-group-list { max-height: min(34dvh, 360px); overflow: auto; margin: 0; border: 1px solid #777a6a; border-radius: 8px; }
+.mp-group-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; }
+.mp-group-list li + li { border-top: 1px solid #777a6a55; }
+.mp-group-list li label { display: flex; align-items: center; gap: 8px; min-height: 44px; flex: 1 1 140px; overflow-wrap: anywhere; }
+.mp-group-list li input[type="checkbox"] { appearance: auto; flex: none; width: 20px; height: 20px; accent-color: #f3a657; }
+.mp-group-list small { display: block; color: #d6d8c9; }
+.mp-group-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mp-group-actions button { flex: 1 1 auto; }
+
+@media (orientation: landscape) and (min-width: 700px) {
+  .mp-print-options { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .mp-form-quantity { display: grid; gap: 2px; margin: 0; }
+  .mp-expiry-control { flex-wrap: wrap; }
+  .mp-form-quantity > span { line-height: 1.5; }
+}

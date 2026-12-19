@@ -28,3 +28,8 @@ export function groupFolder(group: Group, groups: Group[]): GroupFolder {
 export function groupFolderHref(path: string, folder: GroupFolder) {
   return `${path}?unidade=${folder}`
 }
+
+export function groupSlug(name: string) {
+  return name.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}

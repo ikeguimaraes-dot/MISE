@@ -1,6 +1,8 @@
 import { PRODUCT_NAME_LIMIT, type PrintDates } from '@/lib/mise-print'
 import { MisePrintError, misePrintContext, misePrintResponsaveis } from '@/lib/mise-print-server'
-import { calculateExpiry, CONSERVATION_METHODS, FOOD_CATEGORIES, usesAmbientFallback } from '@/lib/shelf-life'
+import { requestedLabelExpiry } from '@/lib/label-expiry'
+import { validatePrintCart } from '@/lib/label-print-cart'
+import { calculateExpiry, expiryToLocalInput, CONSERVATION_METHODS, FOOD_CATEGORIES, usesAmbientFallback } from '@/lib/shelf-life'
 import { resolveShelfLifeRule } from '@/lib/shelf-life-server'
 
 const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
@@ -15,6 +17,14 @@ export async function POST(request: Request) {
     const categoria = typeof body?.categoria === 'string' ? body.categoria : ''
     const metodo = body?.metodo
     const productId = body?.productId
+    const manualDate = body?.validadeManual
+    const admin = context.session.role === 'admin'
+    if (manualDate != null && manualDate !== '') {
+      if (!admin) throw new MisePrintError('Somente administradores podem alterar a data de validade.', 403)
+      if (typeof manualDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(manualDate)) {
+        throw new MisePrintError('Informe uma data de validade válida.', 422)
+      }
+    }
     if (productId != null && (typeof productId !== 'string' || !UUID.test(productId))) {
       throw new MisePrintError('Selecione novamente o produto no catálogo.', 422)
     }
@@ -39,18 +49,21 @@ export async function POST(request: Request) {
       if (typeof responsavelId !== 'string' || !UUID.test(responsavelId) || typeof id !== 'string' || !UUID.test(id)) {
         throw new MisePrintError('Selecione um responsável antes de imprimir.', 422)
       }
+      try { validatePrintCart([{ id, quantidade: body?.quantidade ?? 1 }]) }
+      catch (error) { throw new MisePrintError((error as Error).message, 422) }
       const previous = await db.schema('mise').from('labels')
-        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade, marca, lote, sif, selo')
+        .select('id, employee_id, unit_id, responsavel_id, responsavel_nome, ingredient_id, nome, metodo_conservacao, data_manipulacao, validade, validade_original, marca, lote, sif, selo')
         .eq('id', id).maybeSingle()
       if (previous.error) throw new MisePrintError('Não foi possível conferir a etiqueta. Tente novamente.', 503)
       if (previous.data) {
         const label = previous.data
         if (label.employee_id !== employeeId || label.unit_id !== unitId ||
             label.responsavel_id !== responsavelId || label.nome !== nome || label.metodo_conservacao !== metodo ||
-            (productId != null && label.ingredient_id !== productId)) {
+            (productId != null && label.ingredient_id !== productId) ||
+            (manualDate ? expiryToLocalInput(label.validade).slice(0, 10) !== manualDate : label.validade_original != null)) {
           throw new MisePrintError('Confirme os dados da etiqueta novamente.', 409)
         }
-        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade,
+        return respond({ id, responsavel: label.responsavel_nome, dataManipulacao: label.data_manipulacao, validade: label.validade, validadePadrao: label.validade_original ?? label.validade,
           marca: label.marca, lote: label.lote, sif: label.sif, selo: label.selo })
       }
       const people = await misePrintResponsaveis(context, responsavelId)
@@ -80,9 +93,15 @@ export async function POST(request: Request) {
 
     const dataManipulacao = new Date().toISOString()
     let validade: string
+    let validadePadrao: string
     try {
       const rule = await resolveShelfLifeRule({ method: metodo, category: categoria, ingredientId: product?.id, productSettings: product })
-      validade = calculateExpiry(dataManipulacao, rule.prazo_horas)
+      validadePadrao = calculateExpiry(dataManipulacao, rule.prazo_horas)
+      const defaultLocal = expiryToLocalInput(validadePadrao)
+      validade = manualDate && manualDate !== defaultLocal.slice(0, 10)
+        ? requestedLabelExpiry({ manipulation: dataManipulacao, baseHours: rule.prazo_horas, manualExpiry: `${manualDate}${defaultLocal.slice(10)}`, admin })
+        : validadePadrao
+      if (manualDate && expiryToLocalInput(validade).slice(0, 10) !== manualDate) throw new Error('Informe uma data de validade válida.')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível calcular a validade.'
       throw new MisePrintError(message.startsWith('Informe o prazo após abertura')
@@ -91,15 +110,16 @@ export async function POST(request: Request) {
     }
 
     const metadata = { marca: product?.marca ?? null, lote: product?.lote ?? null, sif: product?.sif ?? null, selo: product?.sif ? 'SIF' : null }
-    if (!responsavel) return respond({ dataManipulacao, validade, ...metadata })
+    if (!responsavel) return respond({ dataManipulacao, validade, validadePadrao, ...metadata })
 
     const { error } = await db.schema('mise').from('labels').insert({
       id, unit_id: unitId, employee_id: employeeId, responsavel_id: responsavel.id,
       responsavel_nome: responsavel.nome, ingredient_id: product?.id ?? null, tipo: 'ingrediente',
       nome, metodo_conservacao: metodo, data_manipulacao: dataManipulacao, validade, status: 'ativa', ...metadata,
+      ...(validade !== validadePadrao ? { validade_original: validadePadrao, validade_alterada_por: employeeId, validade_alterada_em: dataManipulacao } : {}),
     })
     if (error) throw new MisePrintError('Não foi possível confirmar o registro da etiqueta. Tente novamente.', 503)
-    return respond({ id, responsavel: responsavel.nome, dataManipulacao, validade, ...metadata })
+    return respond({ id, responsavel: responsavel.nome, dataManipulacao, validade, validadePadrao, ...metadata })
   } catch (error) {
     const known = error instanceof MisePrintError
     return Response.json(

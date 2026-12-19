@@ -13,7 +13,7 @@ const model = loadTs('src/lib/group-labels.ts', { '@/lib/business-registration':
 const input = { group_id: id(1), unit_id: id(2), responsavel_id: id(3), items: [{ id: id(10), ingredient_id: id(20), quantidade: 2 }, { id: id(11), ingredient_id: id(21), quantidade: 3 }] }
 const product = n => ({ id: id(n), nome: `Produto ${n}`, marca: 'Marca salva', lote: 'Lote salvo', sif: '1234', categoria_anvisa: 'farinhas_feculas', metodo_conservacao: 'Temperatura ambiente', prazo_validade_horas: null })
 
-function harness({ role = 'cozinheiro', products = [product(20), product(21)], badResponsible = false, dbFailure = false, insertFailure = false, ruleFailure = false, unitName = 'Match Point', workspaceBadge = 'MAZA' } = {}) {
+function harness({ role = 'cozinheiro', products = [product(20), product(21)], badResponsible = false, dbFailure = false, insertFailure = false, ruleFailure = false, unitName = 'Match Point', workspaceBadge = 'MAZA', frenezeUnit = id(2) } = {}) {
   const rows = []
   let writes = 0, calls = 0
   const db = { schema() { return this }, from(table) {
@@ -31,12 +31,16 @@ function harness({ role = 'cozinheiro', products = [product(20), product(21)], b
   } }
   const api = loadTs('src/app/api/labels/generate-group/route.ts', {
     'next/server': { NextResponse: { json: (body, init) => ({ body, status: init.status }) } },
+    '@/lib/mise-print-server': {
+      MisePrintError: Error,
+      misePrintContext: async () => ({ db, session: role ? { role, employeeId: id(4) } : null, unitId: frenezeUnit }),
+    },
     '@/lib/session': { getMiseSession: async () => role ? { role, employeeId: id(4) } : null },
     '@/lib/supabase/server': { createServiceClient: () => { calls++; return db } },
     '@/lib/shelf-life-server': { resolveShelfLifeRule: async ({ productSettings, meetUnit }) => { if (ruleFailure) throw new Error('Regra indisponível'); if (meetUnit) return rules.getMeetShelfLifeRule(productSettings.categoria_anvisa, productSettings.metodo_conservacao, productSettings.prazo_validade_horas); return rules.getShelfLifeRule(productSettings.categoria_anvisa, productSettings.metodo_conservacao, productSettings.prazo_validade_horas, productSettings.prazo_validade_horas) } },
     '@/lib/shelf-life': { ...rules, MEET_POLICY_ENABLED: workspaceBadge === 'KPH' }, '@/lib/group-labels': model, '@/lib/label-expiry': expiry,
   })
-  return { post: (body = input) => api.POST({ json: async () => body }), rows, writes: () => writes, calls: () => calls }
+  return { post: (body = input, workspace = '') => api.POST({ nextUrl: { searchParams: new URLSearchParams({ workspace }) }, json: async () => body }), rows, writes: () => writes, calls: () => calls }
 }
 
 test('seleção exige IDs únicos, produtos únicos, quantidades inteiras e limite total', () => {
@@ -51,6 +55,16 @@ test('lote gera todos os produtos em um único INSERT, mantendo cópias e dados 
   assert.equal(result.body.labels[0].quantidade, 2); assert.equal(result.body.labels[1].quantidade, 3)
   assert.equal(result.body.labels[0].nome, 'Produto 20'); assert.equal(result.body.labels[0].respNome, 'Ana salva')
   for (const row of app.rows) { assert.ok(new Date(row.data_manipulacao).getTime() >= before); assert.equal(new Date(row.validade) - new Date(row.data_manipulacao), 720 * 3600000); assert.equal(row.employee_id, id(4)); assert.equal(row.lote, 'Lote salvo') }
+})
+
+test('lote do MISE Print usa a unidade Frêneze definida no servidor', async () => {
+  const app = harness()
+  assert.equal((await app.post({ ...input, unit_id: id(99) }, 'freneze')).status, 403)
+  assert.equal(app.writes(), 0)
+  const result = await app.post(input, 'freneze')
+  assert.equal(result.status, 201)
+  assert.equal(app.writes(), 1)
+  assert.equal(app.rows[0].unit_id, id(2))
 })
 
 test('repetir após perda da resposta recupera o mesmo lote sem gravar novas etiquetas', async () => {

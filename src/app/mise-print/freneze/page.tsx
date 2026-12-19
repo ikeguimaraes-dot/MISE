@@ -19,7 +19,7 @@ export default async function MisePrintFrenezePage() {
     ])
     return (
       <PrintCartProvider key={context.employeeId} employeeId={context.employeeId} showShortcut={false}>
-        <PrintScreen responsaveis={responsaveis} products={products} recent={recent} />
+        <PrintScreen responsaveis={responsaveis} products={products} recent={recent} isAdmin={context.session.role === 'admin'} canManageGroups={context.session.role !== 'cozinheiro'} />
       </PrintCartProvider>
     )
   } catch (error) {

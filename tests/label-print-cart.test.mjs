@@ -113,6 +113,10 @@ test('checkout mostra produtos de grupos diferentes, quantidades e os dois modos
     '@/components/labels/print-cart': { usePrintCart: () => ({ items: [label(1, 2), label(2, 3)], ready: true, error: '' }) },
     '@/lib/label-print-cart': model,
     '@/lib/mise-print': loadTs('src/lib/mise-print.ts'),
+    '@/lib/label-print-browser': {},
+    '@/components/labels/print-quantity': loadTs('src/components/labels/print-quantity.tsx', {
+      'react/jsx-runtime': jsx, 'lucide-react': icons, '@/lib/label-print-cart': model,
+    }),
   })
   const html = renderToStaticMarkup(React.createElement(PrintCartCheckout))
   assert.match(html, /Produto 1/); assert.match(html, /Produto 2/)
@@ -123,7 +127,8 @@ test('checkout mostra produtos de grupos diferentes, quantidades e os dois modos
   }))
   assert.match(embedded, /Aumentar cópias/)
   assert.match(embedded, /Selecione a impressora Bluetooth/)
-  assert.doesNotMatch(embedded, /<input|Imprimir pelo navegador|href=/)
+  assert.match(embedded, /aria-label="Cópias de Produto 1".*value="2"/)
+  assert.doesNotMatch(embedded, /Imprimir pelo navegador|href=/)
 })
 
 

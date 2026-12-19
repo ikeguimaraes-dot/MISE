@@ -1,13 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 
-function toSlug(name: string) {
-  return name
-    .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-}
+import { groupSlug } from '@/lib/group-folders'
 
 export async function POST(request: Request) {
   const body = await request.json()
@@ -18,7 +12,7 @@ export async function POST(request: Request) {
   const supabase = createServiceClient()
   const { data, error } = await supabase
     .from('groups')
-    .insert({ ...body, slug: toSlug(body.name) })
+    .insert({ ...body, slug: groupSlug(body.name) })
     .select('id')
     .single()
 

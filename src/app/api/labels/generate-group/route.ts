@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
+import { MisePrintError, misePrintContext } from '@/lib/mise-print-server'
 import { getMiseSession } from '@/lib/session'
 import { createServiceClient } from '@/lib/supabase/server'
 import { resolveShelfLifeRule } from '@/lib/shelf-life-server'
@@ -8,16 +9,25 @@ import { recoverGroupLabels, validateGroupLabelRequest, type GeneratedGroupRow }
 
 const FIELDS = 'id,ingredient_id,unit_id,employee_id,responsavel_id,nome,marca,lote,sif,selo,metodo_conservacao,data_manipulacao,validade,responsavel_nome,status'
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+  const isFreneze = request.nextUrl.searchParams.get('workspace') === 'freneze'
+  let context
   let actor
-  try { actor = await getMiseSession() } catch { return json({ error: 'Não foi possível conferir sua sessão.' }, 503) }
+  try {
+    if (isFreneze) context = await misePrintContext()
+    actor = context?.session ?? await getMiseSession()
+  } catch (error) {
+    if (error instanceof MisePrintError) return json({ error: error.message }, error.status)
+    return json({ error: 'Não foi possível conferir sua sessão.' }, 503)
+  }
   if (!actor) return json({ error: 'Sua sessão expirou. Entre novamente.' }, 401)
   let input
   try { input = validateGroupLabelRequest(await request.json()) }
   catch (error) { return json({ error: error instanceof Error ? error.message : 'Seleção inválida.' }, 400) }
+  if (context && input.unit_id !== context.unitId) return json({ error: 'Selecione a unidade Frêneze.' }, 403)
   if (actor.role !== 'admin' && input.items.some(item => item.data_manipulacao || item.validade_manual)) return json({ error: 'Somente administradores podem alterar as datas das etiquetas.' }, 403)
-  const db = createServiceClient()
+  const db = context?.db ?? createServiceClient()
   const ids = input.items.map(item => item.id)
   // IDs estáveis por tentativa permitem retomar após perda da resposta, sem duplicar etiquetas.
   const existing = await db.schema('mise').from('labels').select(FIELDS).in('id', ids)

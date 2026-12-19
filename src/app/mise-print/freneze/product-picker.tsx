@@ -8,7 +8,9 @@ function searchable(value: string) {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim()
 }
 
-export function ProductPicker({ products, value, onChange, onSelect }: {
+export function ProductPicker({ products, value, onChange, onSelect, id = 'mp-product', required = true }: {
+  id?: string
+  required?: boolean
   products: PrintProduct[] | null
   value: string
   onChange: (value: string) => void
@@ -41,7 +43,7 @@ export function ProductPicker({ products, value, onChange, onSelect }: {
       const direction = event.key === 'ArrowDown' ? 1 : -1
       const next = active < 0 ? (direction > 0 ? 0 : results.length - 1) : (active + direction + results.length) % results.length
       setActive(next)
-      requestAnimationFrame(() => document.getElementById(`mp-product-option-${next}`)?.scrollIntoView({ block: 'nearest' }))
+      requestAnimationFrame(() => document.getElementById(`${id}-option-${next}`)?.scrollIntoView({ block: 'nearest' }))
     } else if (event.key === 'Enter' && expanded) {
       event.preventDefault()
       const result = results[active] ?? (results.length === 1 ? results[0] : undefined)
@@ -51,19 +53,19 @@ export function ProductPicker({ products, value, onChange, onSelect }: {
 
   return (
     <div className="mp-product-picker">
-      <input id="mp-product" name="nome" value={value} maxLength={PRODUCT_NAME_LIMIT} required
+      <input id={id} name="nome" value={value} maxLength={PRODUCT_NAME_LIMIT} required={required}
         placeholder="Buscar pelo nome do produto" autoComplete="off" role="combobox"
         aria-autocomplete="list" aria-expanded={expanded}
-        aria-controls={expanded ? 'mp-product-results' : undefined}
-        aria-activedescendant={expanded && results[active] ? `mp-product-option-${active}` : undefined}
+        aria-controls={expanded ? `${id}-results` : undefined}
+        aria-activedescendant={expanded && results[active] ? `${id}-option-${active}` : undefined}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onBlur={() => { setOpen(false); setActive(-1) }}
         onChange={event => { setOpen(true); setActive(-1); onChange(event.target.value) }}
         onKeyDown={onKeyDown} />
       {expanded && (
-        <ul id="mp-product-results" className="mp-product-results" role="listbox" aria-label="Produtos cadastrados">
+        <ul id={`${id}-results`} className="mp-product-results" role="listbox" aria-label="Produtos cadastrados">
           {results.map(({ product }, index) => (
-            <li key={product.id} id={`mp-product-option-${index}`} role="option" aria-selected={index === active}
+            <li key={product.id} id={`${id}-option-${index}`} role="option" aria-selected={index === active}
               onMouseDown={event => event.preventDefault()} onClick={() => select(product)}>
               <span>{product.nome}</span>
               {(product.codigo || product.marca) && <small>{[product.codigo, product.marca].filter(Boolean).join(' · ')}</small>}
