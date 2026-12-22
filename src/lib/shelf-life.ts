@@ -3,7 +3,8 @@ export const SHELF_LIFE_REFERENCE = 'CVS 5/2013 · art. 34'
 
 // Este padrão operacional pertence apenas ao workspace Maza. A referência direta
 // à variável pública mantém a mesma lista no navegador e no servidor.
-export const MAZA_FROZEN_ENABLED = process.env.NEXT_PUBLIC_MISE_WORKSPACE_BADGE?.trim().toUpperCase() === 'MAZA'
+export const IS_MAZA_WORKSPACE = process.env.NEXT_PUBLIC_MISE_WORKSPACE_BADGE?.trim().toUpperCase() === 'MAZA'
+export const MAZA_FROZEN_ENABLED = IS_MAZA_WORKSPACE
 const MAZA_FROZEN_CATEGORY = { value: 'congelados_30_dias', label: 'Congelados (30 dias) · Maza', hours: 720, maxTemperature: -18 } as const
 
 export const FOOD_CATEGORIES = [

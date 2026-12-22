@@ -7,7 +7,7 @@ import { buildTSPL, tsplToBase64 } from '@/lib/etiqueta-tspl'
 import { LabelPreview } from '@/components/labels/label-preview'
 import { DatePicker } from '@/components/ui/date-picker'
 import { AddLabelToCart, usePrintCart } from '@/components/labels/print-cart'
-import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, requiresManufacturerShelfLife, usesAmbientFallback, MEET_POLICY_ENABLED, expiryToLocalInput, type ShelfLifeRule } from '@/lib/shelf-life'
+import { FOOD_CATEGORIES, CONSERVATION_METHODS, getDefaultConservationMethod, requiresManufacturerShelfLife, usesAmbientFallback, IS_MAZA_WORKSPACE, MEET_POLICY_ENABLED, expiryToLocalInput, type ShelfLifeRule } from '@/lib/shelf-life'
 
 type Ingredient = { id: string; nome: string; categoria_anvisa: string | null; sif?: string | null; marca?: string | null; lote?: string | null; metodo_conservacao?: string | null; prazo_validade_horas?: number | null }
 type MenuItem = { id: string; nome: string }
@@ -91,13 +91,15 @@ export function LabelForm({
   const [empSearch, setEmpSearch] = useState('')
   const [selectedUnit, setSelectedUnit] = useState<string>('')
   const meetUnit = MEET_POLICY_ENABLED
-  const faltaPadronizacao = !meetUnit && !isAdmin && !selectedProduct?.metodo_conservacao
+  const podeEscolherMetodo = meetUnit || IS_MAZA_WORKSPACE
+  const faltaPadronizacao = !podeEscolherMetodo && !isAdmin && !selectedProduct?.metodo_conservacao
   const [setor, setSetor] = useState('')
   const [lote, setLote] = useState(initialProduct?.lote ?? '')
   const [selo, setSelo] = useState<'Nenhum' | 'SIF' | 'SISP' | 'SIM'>(initialProduct?.sif ? 'SIF' : 'Nenhum')
   const [validadeFornecedor, setValidadeFornecedor] = useState('')
   const [metodo, setMetodo] = useState(() => initialProduct?.metodo_conservacao || getDefaultConservationMethod(initialProduct?.categoria_anvisa))
-  const exigePrazoFabricante = !meetUnit && (categoria === 'bebidas' || requiresManufacturerShelfLife(categoria, metodo)) && !selectedProduct?.prazo_validade_horas
+  const trocouMetodo = IS_MAZA_WORKSPACE && Boolean(selectedProduct?.metodo_conservacao) && metodo !== selectedProduct?.metodo_conservacao
+  const exigePrazoFabricante = !meetUnit && (categoria === 'bebidas' || requiresManufacturerShelfLife(categoria, metodo)) && (trocouMetodo || !selectedProduct?.prazo_validade_horas)
   const [dataManual, setDataManual] = useState(false)
   const [dataManipulacao, setDataManipulacao] = useState(nowLocalISO)
   const [ruleResult, setRuleResult] = useState<{ key: string; rule?: ShelfLifeRule; error?: string } | null>(null)
@@ -171,7 +173,7 @@ export function LabelForm({
     if (faltaPadronizacao || !selectedProduct || (!categoria && !podeCalcularSemCategoria) || !metodo) return
     const controller = new AbortController()
     const params = new URLSearchParams({ metodo, categoria, unit_id: selectedUnit })
-    if (exigePrazoFabricante) params.set('prazo_fabricante_horas', prazoHoras)
+    if (exigePrazoFabricante && isAdmin && prazoHoras !== '') params.set('prazo_fabricante_horas', prazoHoras)
     if (selectedProduct.tipo === 'ingrediente') params.set('ingredient_id', selectedProduct.id)
     fetch(`/api/shelf-life-rule?${params}`, { signal: controller.signal })
       .then(async response => {
@@ -182,7 +184,7 @@ export function LabelForm({
         if (!controller.signal.aborted) setRuleResult({ key: ruleKey, error: 'Falha ao consultar a validade. Selecione o método novamente para tentar.' })
       })
     return () => controller.abort()
-  }, [categoria, metodo, selectedProduct, ruleKey, exigePrazoFabricante, prazoHoras, podeCalcularSemCategoria, faltaPadronizacao, selectedUnit])
+  }, [categoria, metodo, selectedProduct, ruleKey, exigePrazoFabricante, prazoHoras, podeCalcularSemCategoria, faltaPadronizacao, selectedUnit, isAdmin])
 
   useEffect(() => {
     if (!selectedUnit) { setPrintPoints([]); setPrintPointId(''); return }
@@ -446,12 +448,12 @@ html,body{margin:0;padding:0;width:60mm;height:60mm;overflow:hidden;font-family:
           {/* Método de conservação */}
           <div>
             <label htmlFor="label-conservation-method" className="block text-xs font-medium text-ink-muted mb-1">Método de conservação *</label>
-            <select disabled={!meetUnit && (!isAdmin || Boolean(selectedProduct?.metodo_conservacao))} id="label-conservation-method" value={metodo} onChange={e => { setMetodo(e.target.value); setPrazoHoras(''); setValidadeManual(''); setRuleResult(null) }}
+            <select disabled={!podeEscolherMetodo && (!isAdmin || Boolean(selectedProduct?.metodo_conservacao))} id="label-conservation-method" value={metodo} onChange={e => { setMetodo(e.target.value); setPrazoHoras(''); setValidadeManual(''); setRuleResult(null) }}
               className="w-full rounded-lg border border-edge-strong bg-surface-raised px-3 py-2 text-sm text-ink focus:outline-none">
               <option value="">Selecionar método</option>
               {METODOS.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
-            <p className="mt-1 text-xs text-ink-subtle">{meetUnit ? 'Grupo Meet: escolha livre da conservação. Temperatura ambiente: 30 dias (1 mês).' : 'Conservação definida pela administração no cadastro do produto.'}</p>
+            <p className="mt-1 text-xs text-ink-subtle">{meetUnit ? 'Grupo Meet: escolha livre da conservação. Temperatura ambiente: 30 dias (1 mês).' : IS_MAZA_WORKSPACE ? 'Escolha a conservação desta etiqueta. A validade é calculada automaticamente.' : 'Conservação definida pela administração no cadastro do produto.'}</p>
             {isAdmin && selectedProduct?.tipo === 'ingrediente' && <a href={`/cadastros/produtos/${selectedProduct.id}`} className="mt-1 inline-block text-xs text-fresh-bright underline">Editar padrão no cadastro</a>}
           </div>
 

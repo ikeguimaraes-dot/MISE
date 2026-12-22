@@ -23,10 +23,15 @@ function harness({ role = 'cozinheiro', product = standard, unitName = 'Match Po
   } }
   const workspaceRules = loadTs('src/lib/shelf-life.ts', {}, { NEXT_PUBLIC_MISE_WORKSPACE_BADGE: workspaceBadge })
   const server = loadTs('src/lib/shelf-life-server.ts', { '@/lib/shelf-life': workspaceRules, '@/lib/supabase/server': { createServiceClient: () => db } })
-  const deps = { 'next/server': json, '@/lib/supabase/server': { createServiceClient: () => db }, '@/lib/session': { getMiseSession: async () => ({ role, employeeId: id }), requireMiseRole: async () => ({ role }) }, '@/lib/label-expiry': expiry, '@/lib/shelf-life-server': server, '@/lib/business-registration': business, '@/lib/product-registration': products }
+  const deps = { 'next/server': json, '@/lib/supabase/server': { createServiceClient: () => db }, '@/lib/session': { getMiseSession: async () => ({ role, employeeId: id }), requireMiseRole: async () => ({ role }) }, '@/lib/shelf-life': workspaceRules, '@/lib/label-expiry': expiry, '@/lib/shelf-life-server': server, '@/lib/business-registration': business, '@/lib/product-registration': products }
   const api = loadTs('src/app/api/labels/route.ts', deps)
+  const preview = loadTs('src/app/api/shelf-life-rule/route.ts', deps)
   const catalog = loadTs('src/lib/product-registration-server.ts', deps)
-  return { post: data => api.POST({ json: async () => ({ ingredient_id: id, unit_id: id, tipo: 'ingrediente', ...data }) }), save: data => catalog.saveProduct({ json: async () => data }, id), saved: () => saved, server }
+  return {
+    post: data => api.POST({ json: async () => ({ ingredient_id: id, unit_id: id, tipo: 'ingrediente', ...data }) }),
+    preview: data => preview.GET(new Request(`https://mise.example/api/shelf-life-rule?${new URLSearchParams({ ingredient_id: id, unit_id: id, ...data })}`)),
+    save: data => catalog.saveProduct({ json: async () => data }, id), saved: () => saved, server,
+  }
 }
 
 test('shari é 8h inclusive em ambiente; feitos/empanados são 24h sem ampliar no congelamento', () => {
@@ -37,7 +42,7 @@ test('shari é 8h inclusive em ambiente; feitos/empanados são 24h sem ampliar n
   assert.ok(products.PRODUCT_CATEGORIES.includes('ovos'))
 })
 
-test('funcionário usa relógio do servidor e cadastro mesmo enviando datas, método, categoria, marca ou SIF falsos', async () => {
+test('funcionário usa relógio do servidor e dados protegidos do cadastro ao escolher a conservação', async () => {
   const app = harness(), before = Date.now()
   const result = await app.post({ data_manipulacao: '2000-01-01T00:00:00Z', validade: '2099-01-01', categoria_anvisa: 'pescado_cru', metodo_conservacao: 'Congelado abaixo de -18°C', sif: 'falso', marca: 'falsa', nome: 'falso' })
   assert.equal(result.status, 200)
@@ -45,7 +50,8 @@ test('funcionário usa relógio do servidor e cadastro mesmo enviando datas, mé
   assert.ok(new Date(saved.data_manipulacao).getTime() >= before)
   assert.ok(new Date(saved.data_manipulacao).getTime() <= Date.now())
   assert.equal(new Date(saved.validade) - new Date(saved.data_manipulacao), 8 * 3600000)
-  for (const key of ['nome', 'marca', 'sif', 'lote', 'metodo_conservacao']) assert.equal(saved[key], standard[key])
+  for (const key of ['nome', 'marca', 'sif', 'lote']) assert.equal(saved[key], standard[key])
+  assert.equal(saved.metodo_conservacao, 'Congelado abaixo de -18°C')
   assert.equal(result.body.data_manipulacao, saved.data_manipulacao)
 })
 
@@ -55,12 +61,51 @@ test('funcionário não define prazo; produto sem padrão requer admin; gerente 
       const app = harness({ role }); assert.equal((await app.post(data)).status, 403); assert.equal(app.saved(), undefined)
     }
   }
-  const legacy = harness({ product: { ...standard, metodo_conservacao: null } })
+  const legacy = harness({ workspaceBadge: 'OUTRO', product: { ...standard, metodo_conservacao: null } })
   assert.equal((await legacy.post({})).status, 422)
   assert.equal(legacy.saved(), undefined)
   for (const change of [{ sif: '222' }, { marca: 'Outra' }, { metodo_conservacao: 'Refrigerado até 4°C' }, { prazo_validade_horas: 4 }]) {
     const app = harness({ role: 'gerente' }); assert.equal((await app.save({ ...standard, ...change })).status, 403); assert.equal(app.saved(), undefined)
   }
+})
+
+test('Maza usa o método escolhido na previsão e na emissão, com o limite do fornecedor', async () => {
+  const product = { ...standard, categoria_anvisa: 'pescado_cru', metodo_conservacao: 'Refrigerado até 2°C', prazo_validade_horas: 24 }
+  const metodo = 'Congelado -18°C'
+  for (const role of ['cozinheiro', 'gerente']) {
+    const app = harness({ product, role })
+    assert.equal((await app.preview({ metodo: product.metodo_conservacao })).body.prazo_horas, 24)
+    assert.equal((await app.preview({ metodo })).body.prazo_horas, 720)
+    const result = await app.post({ metodo_conservacao: metodo })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.metodo_conservacao, metodo)
+    assert.equal(app.saved().metodo_conservacao, metodo)
+    assert.equal(new Date(app.saved().validade) - new Date(app.saved().data_manipulacao), 720 * 3600000)
+    const supplier = new Date(Date.now() + 3600000).toISOString()
+    assert.equal((await app.post({ metodo_conservacao: metodo, validade_fornecedor: supplier })).body.validade, supplier)
+  }
+  const other = harness({ product, workspaceBadge: 'OUTRO' })
+  assert.equal((await other.post({ metodo_conservacao: metodo })).body.metodo_conservacao, product.metodo_conservacao)
+})
+
+test('Maza aceita produto sem método cadastrado e rejeita método incompatível ou inválido', async () => {
+  const product = { ...standard, categoria_anvisa: 'pescado_cru', metodo_conservacao: null, prazo_validade_horas: null }
+  for (const metodo of ['Temperatura ambiente', 'Refrigerado até 5°C', 'inventado']) {
+    const app = harness({ product })
+    assert.equal((await app.preview({ metodo, categoria: 'shari' })).status, 422)
+    assert.equal((await app.post({ metodo_conservacao: metodo, categoria_anvisa: 'shari' })).status, 422)
+    assert.equal(app.saved(), undefined)
+  }
+  const app = harness({ product })
+  assert.equal((await app.post({ metodo_conservacao: 'Refrigerado até 2°C' })).status, 200)
+})
+
+test('Maza mantém o prazo reduzido de congelados ao escolher outra faixa compatível', async () => {
+  const app = harness({ product: { ...standard, categoria_anvisa: 'congelados_30_dias', metodo_conservacao: 'Congelado -18°C', prazo_validade_horas: 240 } })
+  const metodo = 'Congelado abaixo de -18°C'
+  assert.equal((await app.preview({ metodo })).body.prazo_horas, 240)
+  assert.equal((await app.post({ metodo_conservacao: metodo })).status, 200)
+  assert.equal(new Date(app.saved().validade) - new Date(app.saved().data_manipulacao), 240 * 3600000)
 })
 
 test('admin persiste padrão e lote; gerente mantém campos protegidos sem regravá-los', async () => {
@@ -118,7 +163,7 @@ test('impressão com nome longo, marca, SIF e lote cabe em 60mm; formulário res
   }
 })
 
-test('emissão do funcionário mostra conservação bloqueada e manipulação automática, sem editores de prazo', async () => {
+test('emissão do funcionário do Maza permite escolher conservação e mostra manipulação automática', async () => {
   const icons = await import('lucide-react')
   const { LabelForm } = loadTs('src/app/(dashboard)/etiquetas/_components/label-form.tsx', {
     react: React, 'react/jsx-runtime': jsx, 'lucide-react': icons,
@@ -128,7 +173,7 @@ test('emissão do funcionário mostra conservação bloqueada e manipulação au
     '@/components/labels/print-cart': { usePrintCart: () => null, AddLabelToCart: () => null },
   })
   const html = renderToStaticMarkup(React.createElement(LabelForm, { isAdmin: false, ingredients: [{ ...standard, id }], initialProductId: id, menuItems: [], responsaveis: [], units: [] }))
-  assert.match(html, /<select disabled="" id="label-conservation-method"/)
+  assert.match(html, /<select id="label-conservation-method"/)
   assert.match(html, /Automática: data e hora da emissão/)
   assert.doesNotMatch(html, /id="label-duration-hours"/)
   assert.doesNotMatch(html, /id="label-manual-expiry"/)

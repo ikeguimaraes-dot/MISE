@@ -8,7 +8,7 @@ export function loadTs(path, dependencies = {}, env = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText
   vm.runInNewContext(source, {
-    exports, process: { env }, Response,
+    exports, process: { env }, Response, URL,
     require(name) {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`)
       return dependencies[name]
